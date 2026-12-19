@@ -1,0 +1,516 @@
+import { getLocales } from "expo-localization";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { resolveDayGoal } from "../lib/calendar";
+import { cloneMealEntries } from "../lib/copyMeals";
+import { getTodayISO, isValidISODate } from "../lib/date";
+import {
+  DEFAULT_LANGUAGE,
+  detectInitialLanguage,
+  translate,
+  type TranslationKey,
+} from "../lib/i18n";
+import { sanitizeOptionalMacros } from "../lib/macros";
+import { calculateCaloriePlan, type CaloriePlanResult } from "../lib/planner";
+import { isFavoriteMatch, toggleFavoriteFoodList } from "../lib/recents";
+import { buildSampleDataset } from "../lib/sampleData";
+import {
+  createEmptyTrackerState,
+  loadLanguagePreference,
+  loadTrackerState,
+  saveLanguagePreference,
+  saveTrackerState,
+} from "../lib/storage";
+import { clampDailyWater, sanitizeWaterGoal } from "../lib/water";
+import { round1 } from "../lib/weight";
+import type {
+  FitnessGoal,
+  LanguageCode,
+  MacroNutrients,
+  MealCategory,
+  MealEntry,
+  TrackerState,
+  UserProfile,
+} from "../types/tracker";
+
+interface TrackerContextValue {
+  isReady: boolean;
+  language: LanguageCode;
+  setLanguage: (nextLang: LanguageCode) => void;
+  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
+  state: TrackerState;
+  selectedDate: string;
+  setSelectedDate: (dateStr: string) => void;
+  getGoalForDate: (dateKey: string) => number;
+  getCategoryLabel: (category: MealCategory) => string;
+  isFavoriteFood: (name: string, category: MealCategory) => boolean;
+  addMeal: (
+    input: {
+      name: string;
+      calories: number;
+      category: MealCategory;
+      date?: string;
+    } & MacroNutrients
+  ) => MealEntry;
+  copyMeals: (sourceEntries: ReadonlyArray<MealEntry>, targetDate?: string) => MealEntry[];
+  updateMeal: (
+    date: string,
+    entryId: string,
+    updates: { name: string; calories: number; category: MealCategory } & MacroNutrients
+  ) => void;
+  deleteMeal: (date: string, entryId: string) => void;
+  clearDay: (date: string) => void;
+  toggleFavoriteFood: (
+    food: {
+      name: string;
+      calories: number;
+      category: MealCategory;
+    } & MacroNutrients
+  ) => void;
+  upsertWeight: (date: string, weight: number) => void;
+  deleteWeight: (date: string) => void;
+  adjustWater: (date: string, deltaMl: number) => void;
+  resetWater: (date: string) => void;
+  setWaterGoal: (goalMl: number) => void;
+  applyCaloriePlan: (profile: UserProfile) => CaloriePlanResult;
+  setCustomGoal: (goal: number) => void;
+  loadSampleData: () => void;
+  importBackupState: (nextState: TrackerState) => void;
+  clearAllData: () => void;
+}
+
+const CATEGORY_KEY_MAP: Record<MealCategory, TranslationKey> = {
+  Breakfast: "categoryBreakfast",
+  Lunch: "categoryLunch",
+  Dinner: "categoryDinner",
+  Snack: "categorySnack",
+};
+
+export const GOAL_NAME_KEY_MAP: Record<FitnessGoal, TranslationKey> = {
+  loseFast: "planGoalNameLoseFast",
+  loseMild: "planGoalNameLoseMild",
+  maintain: "planGoalNameMaintain",
+  gainMild: "planGoalNameGainMild",
+  gainFast: "planGoalNameGainFast",
+};
+
+function createId(prefix = "id"): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function appendMealsToDateState(
+  prev: TrackerState,
+  targetDate: string,
+  additions: ReadonlyArray<MealEntry>
+): TrackerState {
+  if (additions.length === 0) return prev;
+  const currentList = prev.entriesByDate[targetDate] ?? [];
+  const hasSnapshot = Object.prototype.hasOwnProperty.call(prev.goalByDate, targetDate);
+  return {
+    ...prev,
+    entriesByDate: {
+      ...prev.entriesByDate,
+      [targetDate]: [...currentList, ...additions],
+    },
+    goalByDate: hasSnapshot
+      ? prev.goalByDate
+      : { ...prev.goalByDate, [targetDate]: prev.goal },
+  };
+}
+
+const TrackerContext = createContext<TrackerContextValue | null>(null);
+
+export function TrackerProvider({ children }: { children: React.ReactNode }) {
+  const [isReady, setIsReady] = useState(false);
+  const [language, setLanguageState] = useState<LanguageCode>(DEFAULT_LANGUAGE);
+  const [state, setState] = useState<TrackerState>(() => createEmptyTrackerState(false));
+  const [selectedDate, setSelectedDateState] = useState<string>(() => getTodayISO());
+
+  useEffect(() => {
+    let active = true;
+    async function bootstrap() {
+      const savedLang = await loadLanguagePreference();
+      const deviceTags = getLocales().map((item) => item.languageTag);
+      const initialLang = detectInitialLanguage(savedLang, deviceTags);
+      const loadedState = await loadTrackerState(initialLang);
+
+      if (!active) return;
+      setLanguageState(initialLang);
+      setState(loadedState);
+      setIsReady(true);
+    }
+    bootstrap();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const persistUpdate = useCallback((updater: (prev: TrackerState) => TrackerState) => {
+    setState((prev) => {
+      const next = updater(prev);
+      void saveTrackerState(next);
+      return next;
+    });
+  }, []);
+
+  const setLanguage = useCallback((nextLang: LanguageCode) => {
+    setLanguageState(nextLang);
+    void saveLanguagePreference(nextLang);
+  }, []);
+
+  const setSelectedDate = useCallback((dateStr: string) => {
+    if (isValidISODate(dateStr)) {
+      setSelectedDateState(dateStr);
+    }
+  }, []);
+
+  const t = useCallback(
+    (key: TranslationKey, params?: Record<string, string | number>) =>
+      translate(language, key, params),
+    [language]
+  );
+
+  const getCategoryLabel = useCallback(
+    (category: MealCategory) => t(CATEGORY_KEY_MAP[category]),
+    [t]
+  );
+
+  const getGoalForDate = useCallback(
+    (dateKey: string) => resolveDayGoal(dateKey, state.goalByDate, state.goal),
+    [state.goal, state.goalByDate]
+  );
+
+  const isFavoriteFood = useCallback(
+    (name: string, category: MealCategory) =>
+      isFavoriteMatch(state.favoriteFoods, name, category),
+    [state.favoriteFoods]
+  );
+
+  const addMeal = useCallback(
+    (
+      input: {
+        name: string;
+        calories: number;
+        category: MealCategory;
+        date?: string;
+      } & MacroNutrients
+    ) => {
+      const targetDate = input.date ?? selectedDate;
+      const entry: MealEntry = {
+        id: createId("meal"),
+        name: input.name.trim(),
+        calories: Math.round(input.calories),
+        category: input.category,
+        createdAt: new Date().toISOString(),
+        ...sanitizeOptionalMacros(input),
+      };
+
+      persistUpdate((prev) => appendMealsToDateState(prev, targetDate, [entry]));
+
+      return entry;
+    },
+    [persistUpdate, selectedDate]
+  );
+
+  const copyMeals = useCallback(
+    (sourceEntries: ReadonlyArray<MealEntry>, targetDateInput?: string) => {
+      const targetDate =
+        targetDateInput && isValidISODate(targetDateInput) ? targetDateInput : selectedDate;
+      const cloned = cloneMealEntries(sourceEntries, null, () => createId("meal"));
+      if (cloned.length === 0) {
+        return [];
+      }
+
+      persistUpdate((prev) => appendMealsToDateState(prev, targetDate, cloned));
+      return cloned;
+    },
+    [persistUpdate, selectedDate]
+  );
+
+  const updateMeal = useCallback(
+    (
+      date: string,
+      entryId: string,
+      updates: { name: string; calories: number; category: MealCategory } & MacroNutrients
+    ) => {
+      const cleanMacros = sanitizeOptionalMacros(updates);
+      persistUpdate((prev) => {
+        const list = prev.entriesByDate[date] ?? [];
+        const nextList = list.map((item) =>
+          item.id === entryId
+            ? {
+                id: item.id,
+                name: updates.name.trim(),
+                calories: Math.round(updates.calories),
+                category: updates.category,
+                createdAt: item.createdAt,
+                ...cleanMacros,
+              }
+            : item
+        );
+        return {
+          ...prev,
+          entriesByDate: {
+            ...prev.entriesByDate,
+            [date]: nextList,
+          },
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const deleteMeal = useCallback(
+    (date: string, entryId: string) => {
+      persistUpdate((prev) => {
+        const list = prev.entriesByDate[date] ?? [];
+        const remaining = list.filter((item) => item.id !== entryId);
+        const nextEntries = { ...prev.entriesByDate };
+        if (remaining.length === 0) {
+          delete nextEntries[date];
+        } else {
+          nextEntries[date] = remaining;
+        }
+        return {
+          ...prev,
+          entriesByDate: nextEntries,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const clearDay = useCallback(
+    (date: string) => {
+      persistUpdate((prev) => {
+        const nextEntries = { ...prev.entriesByDate };
+        delete nextEntries[date];
+        return {
+          ...prev,
+          entriesByDate: nextEntries,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const toggleFavoriteFood = useCallback(
+    (food: { name: string; calories: number; category: MealCategory } & MacroNutrients) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        favoriteFoods: toggleFavoriteFoodList(prev.favoriteFoods, food, () =>
+          createId("fav")
+        ),
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const upsertWeight = useCallback(
+    (date: string, weight: number) => {
+      const rounded = round1(weight);
+      persistUpdate((prev) => ({
+        ...prev,
+        weightsByDate: {
+          ...prev.weightsByDate,
+          [date]: rounded,
+        },
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const deleteWeight = useCallback(
+    (date: string) => {
+      persistUpdate((prev) => {
+        const nextWeights = { ...prev.weightsByDate };
+        delete nextWeights[date];
+        return {
+          ...prev,
+          weightsByDate: nextWeights,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const adjustWater = useCallback(
+    (date: string, deltaMl: number) => {
+      if (!isValidISODate(date)) return;
+      persistUpdate((prev) => {
+        const nextVal = clampDailyWater((prev.waterMlByDate[date] ?? 0) + deltaMl);
+        const nextWater = { ...prev.waterMlByDate };
+        if (nextVal === 0) {
+          delete nextWater[date];
+        } else {
+          nextWater[date] = nextVal;
+        }
+        return {
+          ...prev,
+          waterMlByDate: nextWater,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const resetWater = useCallback(
+    (date: string) => {
+      if (!isValidISODate(date)) return;
+      persistUpdate((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev.waterMlByDate, date)) {
+          return prev;
+        }
+        const nextWater = { ...prev.waterMlByDate };
+        delete nextWater[date];
+        return {
+          ...prev,
+          waterMlByDate: nextWater,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const setWaterGoal = useCallback(
+    (goalMl: number) => {
+      const safe = sanitizeWaterGoal(goalMl);
+      persistUpdate((prev) => ({
+        ...prev,
+        waterGoalMl: safe,
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const applyCaloriePlan = useCallback(
+    (profile: UserProfile): CaloriePlanResult => {
+      const result = calculateCaloriePlan(profile);
+      if (result.errorKey || typeof result.targetCalories !== "number") {
+        return result;
+      }
+
+      const targetCalories = result.targetCalories;
+      const todayISO = getTodayISO();
+      persistUpdate((prev) => ({
+        ...prev,
+        profile: { ...profile },
+        goal: targetCalories,
+        goalByDate: {
+          ...prev.goalByDate,
+          [selectedDate]: targetCalories,
+          [todayISO]: targetCalories,
+        },
+        plannedGoalType: profile.goal,
+      }));
+      return result;
+    },
+    [persistUpdate, selectedDate]
+  );
+
+  const setCustomGoal = useCallback(
+    (goal: number) => {
+      const rounded = Math.round(goal);
+      const todayISO = getTodayISO();
+      persistUpdate((prev) => ({
+        ...prev,
+        goal: rounded,
+        goalByDate: {
+          ...prev.goalByDate,
+          [selectedDate]: rounded,
+          [todayISO]: rounded,
+        },
+        plannedGoalType: "",
+      }));
+    },
+    [persistUpdate, selectedDate]
+  );
+
+  const replaceTrackerState = useCallback((nextState: TrackerState) => {
+    setState(nextState);
+    void saveTrackerState(nextState);
+  }, []);
+
+  const loadSampleData = useCallback(() => {
+    replaceTrackerState(buildSampleDataset(getTodayISO(), language));
+  }, [language, replaceTrackerState]);
+
+  const importBackupState = useCallback(
+    (nextState: TrackerState) => {
+      replaceTrackerState(nextState);
+    },
+    [replaceTrackerState]
+  );
+
+  const clearAllData = useCallback(() => {
+    replaceTrackerState(createEmptyTrackerState(true));
+  }, [replaceTrackerState]);
+
+  const value = useMemo<TrackerContextValue>(
+    () => ({
+      isReady,
+      language,
+      setLanguage,
+      t,
+      state,
+      selectedDate,
+      setSelectedDate,
+      getGoalForDate,
+      getCategoryLabel,
+      isFavoriteFood,
+      addMeal,
+      copyMeals,
+      updateMeal,
+      deleteMeal,
+      clearDay,
+      toggleFavoriteFood,
+      upsertWeight,
+      deleteWeight,
+      adjustWater,
+      resetWater,
+      setWaterGoal,
+      applyCaloriePlan,
+      setCustomGoal,
+      loadSampleData,
+      importBackupState,
+      clearAllData,
+    }),
+    [
+      isReady,
+      language,
+      setLanguage,
+      t,
+      state,
+      selectedDate,
+      setSelectedDate,
+      getGoalForDate,
+      getCategoryLabel,
+      isFavoriteFood,
+      addMeal,
+      copyMeals,
+      updateMeal,
+      deleteMeal,
+      clearDay,
+      toggleFavoriteFood,
+      upsertWeight,
+      deleteWeight,
+      adjustWater,
+      resetWater,
+      setWaterGoal,
+      applyCaloriePlan,
+      setCustomGoal,
+      loadSampleData,
+      importBackupState,
+      clearAllData,
+    ]
+  );
+
+  return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;
+}
+
+export function useTracker(): TrackerContextValue {
+  const ctx = useContext(TrackerContext);
+  if (!ctx) {
+    throw new Error("useTracker must be used within TrackerProvider");
+  }
+  return ctx;
+}

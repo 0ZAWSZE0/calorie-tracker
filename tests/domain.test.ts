@@ -1,0 +1,421 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  parseBackupJson,
+  serializeBackupJson,
+  serializeMealsCsv,
+  serializeWeightsCsv,
+} from "../src/lib/backup";
+import { buildMonthCalendar, calculateLoggingStreak, resolveDayGoal } from "../src/lib/calendar";
+import {
+  buildTargetMealSignatureSet,
+  cloneMealEntries,
+  getPreviousDayMealsSummary,
+  hasAllCopiedMeals,
+} from "../src/lib/copyMeals";
+import { shiftISODate, shiftMonthKey } from "../src/lib/date";
+import { searchFoodLibrary, STARTER_FOOD_LIBRARY } from "../src/lib/foodLibrary";
+import { detectInitialLanguage, TRANSLATIONS, translate } from "../src/lib/i18n";
+import { calculateWeeklyInsight } from "../src/lib/insights";
+import {
+  calculateMacroTargets,
+  parseMacroInputs,
+  sanitizeOptionalMacros,
+  sumDayMacros,
+} from "../src/lib/macros";
+import { calculateCaloriePlan } from "../src/lib/planner";
+import {
+  buildQuickFoodSuggestions,
+  isFavoriteMatch,
+  sanitizeFavoriteFoods,
+  toggleFavoriteFoodList,
+} from "../src/lib/recents";
+import { buildSampleDataset } from "../src/lib/sampleData";
+import {
+  clampDailyWater,
+  getWaterSummary,
+  sanitizeWaterGoal,
+  sanitizeWaterMap,
+} from "../src/lib/water";
+import {
+  buildChartGeometry,
+  filterWeightEntriesByRange,
+  getSortedWeightEntries,
+  summarizeWeightEntries,
+  validateWeightEntry,
+} from "../src/lib/weight";
+
+test("i18n translations match across en and zh-CN and interpolate cleanly", () => {
+  const enKeys = Object.keys(TRANSLATIONS.en).sort();
+  const zhKeys = Object.keys(TRANSLATIONS["zh-CN"]).sort();
+  assert.deepEqual(enKeys, zhKeys);
+
+  for (const key of enKeys) {
+    const typedKey = key as keyof typeof TRANSLATIONS.en;
+    assert.ok(TRANSLATIONS.en[typedKey].trim().length > 0);
+    assert.ok(TRANSLATIONS["zh-CN"][typedKey].trim().length > 0);
+  }
+
+  assert.equal(detectInitialLanguage(null, ["zh-CN"]), "zh-CN");
+  assert.equal(detectInitialLanguage("en", ["zh-CN"]), "en");
+  assert.equal(
+    translate("zh-CN", "quickAddAddedStatus", { name: "燕麦", calories: 340 }),
+    "已添加 燕麦（340 千卡）"
+  );
+});
+
+test("calorie planner computes BMR, TDEE, goal offsets, and safety floor", () => {
+  const maleLoss = calculateCaloriePlan({
+    sex: "male",
+    age: 28,
+    heightCm: 175,
+    weightKg: 70,
+    activity: "moderate",
+    goal: "loseFast",
+  });
+  assert.equal(maleLoss.errorKey, "");
+  assert.equal(maleLoss.bmr, 1659);
+  assert.equal(maleLoss.tdee, 2571);
+  assert.equal(maleLoss.targetCalories, 2071);
+
+  const femaleFloor = calculateCaloriePlan({
+    sex: "female",
+    age: 55,
+    heightCm: 155,
+    weightKg: 48,
+    activity: "sedentary",
+    goal: "loseFast",
+  });
+  assert.equal(femaleFloor.targetCalories, 1200);
+  assert.equal(femaleFloor.safetyFloorApplied, true);
+});
+
+test("weight tracker validates, filters ranges, summarizes, and builds SVG geometry", () => {
+  assert.equal(validateWeightEntry("2026-02-30", 68), "errorWeightDateInvalid");
+  assert.equal(validateWeightEntry("2026-12-19", 25), "errorWeightRange");
+  assert.equal(validateWeightEntry("2026-12-19", 68.4), "");
+
+  const sorted = getSortedWeightEntries({
+    "2026-12-19": 68.1,
+    "2026-12-15": 68.4,
+    "2026-11-01": 70.0,
+  });
+  const last7 = filterWeightEntriesByRange(sorted, "7d", "2026-12-19");
+  assert.deepEqual(
+    last7.map((e) => e.date),
+    ["2026-12-15", "2026-12-19"]
+  );
+
+  const summary = summarizeWeightEntries(last7);
+  assert.equal(summary.change, -0.3);
+  assert.equal(summary.average, 68.3);
+
+  const flatGeom = buildChartGeometry([
+    { date: "2026-12-15", weight: 70.0 },
+    { date: "2026-12-19", weight: 70.0 },
+  ]);
+  assert.ok(flatGeom);
+  if (!flatGeom) throw new Error("Expected chart geometry");
+  assert.equal(flatGeom.points[0].y, flatGeom.points[1].y);
+});
+
+test("calendar computes month layouts, streaks, and per-day goal snapshots", () => {
+  assert.equal(shiftMonthKey("2026-01", -1), "2025-12");
+  assert.equal(shiftISODate("2026-12-01", -1), "2026-11-30");
+
+  const leapFeb = buildMonthCalendar("2024-02", {}, {}, 2000, "2024-02-15");
+  assert.equal(leapFeb.days.length, 29);
+
+  assert.equal(
+    calculateLoggingStreak(
+      {
+        "2026-12-18": [{ id: "1", name: "A", calories: 500, category: "Lunch", createdAt: "" }],
+      },
+      "2026-12-19"
+    ),
+    1
+  );
+
+  const goalMap = { "2026-12-18": 2200 };
+  assert.equal(resolveDayGoal("2026-12-18", goalMap, 1800), 2200);
+  assert.equal(resolveDayGoal("2026-12-19", goalMap, 1800), 1800);
+});
+
+test("recents and favorites deduplicate and prioritize favorites first", () => {
+  let seq = 0;
+  let favorites = toggleFavoriteFoodList(
+    [],
+    { name: "Oatmeal", calories: 340, category: "Breakfast" },
+    () => `fav-${++seq}`
+  );
+  assert.equal(favorites.length, 1);
+  assert.equal(isFavoriteMatch(favorites, "  oatmeal ", "Breakfast"), true);
+
+  const entriesByDate = {
+    "2026-12-18": [
+      { id: "1", name: "Oatmeal", calories: 340, category: "Breakfast" as const, createdAt: "" },
+      { id: "2", name: "Salad", calories: 420, category: "Lunch" as const, createdAt: "" },
+    ],
+    "2026-12-19": [
+      { id: "3", name: "Yogurt", calories: 180, category: "Snack" as const, createdAt: "" },
+    ],
+  };
+
+  const quick = buildQuickFoodSuggestions(entriesByDate, favorites, 10);
+  assert.equal(quick.length, 3);
+  assert.equal(quick[0].name, "Oatmeal");
+  assert.equal(quick[0].isFavorite, true);
+  assert.equal(quick[1].name, "Yogurt");
+  assert.equal(quick[1].isFavorite, false);
+
+  favorites = toggleFavoriteFoodList(
+    favorites,
+    { name: "oatmeal", calories: 340, category: "Breakfast" },
+    () => `fav-${++seq}`
+  );
+  assert.equal(favorites.length, 0);
+
+  const sanitized = sanitizeFavoriteFoods([
+    { id: "a", name: "Eggs", calories: 160, category: "Breakfast", createdAt: "2026-12-19" },
+    { id: "b", name: "eggs", calories: 180, category: "Breakfast", createdAt: "2026-12-19" },
+    { id: "c", name: "", calories: 100, category: "Snack", createdAt: "2026-12-19" },
+  ]);
+  assert.equal(sanitized.length, 1);
+});
+
+test("sample dataset populates 21 days in en and zh-CN with favorites and goal snapshots", () => {
+  const enSample = buildSampleDataset("2026-12-19", "en");
+  assert.equal(enSample.favoriteFoods.length, 3);
+  assert.equal(Object.keys(enSample.weightsByDate).length, 17);
+
+  const decCal = buildMonthCalendar(
+    "2026-12",
+    enSample.entriesByDate,
+    enSample.goalByDate,
+    enSample.goal,
+    "2026-12-19"
+  );
+  assert.equal(decCal.summary.loggedDays, 17);
+  assert.equal(decCal.summary.onTargetDays, 14);
+  assert.equal(decCal.summary.streak, 7);
+
+  const zhSample = buildSampleDataset("2026-12-19", "zh-CN");
+  assert.ok(/[\u4e00-\u9fff]/.test(zhSample.favoriteFoods[0].name));
+});
+
+test("copy yesterday summarizes, clones independently, and detects duplicate batches", () => {
+  const entriesByDate = {
+    "2026-12-18": [
+      { id: "y-1", name: "Oatmeal", calories: 340, category: "Breakfast" as const, createdAt: "old" },
+      { id: "y-2", name: "Salmon bowl", calories: 520, category: "Dinner" as const, createdAt: "old" },
+    ],
+    "2026-12-19": [
+      { id: "t-1", name: "Oatmeal", calories: 340, category: "Breakfast" as const, createdAt: "now" },
+    ],
+  };
+
+  const summary = getPreviousDayMealsSummary(entriesByDate, "2026-12-19");
+  assert.equal(summary.sourceDate, "2026-12-18");
+  assert.equal(summary.count, 2);
+  assert.equal(summary.totalCalories, 860);
+
+  const emptySummary = getPreviousDayMealsSummary(entriesByDate, "2026-12-15");
+  assert.equal(emptySummary.count, 0);
+  assert.equal(emptySummary.totalCalories, 0);
+
+  let idSeq = 0;
+  const copiedSubset = cloneMealEntries(
+    summary.entries,
+    new Set(["y-2"]),
+    () => `copy-${++idSeq}`,
+    "2026-12-19T12:00:00.000Z"
+  );
+  assert.equal(copiedSubset.length, 1);
+  assert.equal(copiedSubset[0].id, "copy-1");
+  assert.equal(copiedSubset[0].name, "Salmon bowl");
+  assert.equal(copiedSubset[0].createdAt, "2026-12-19T12:00:00.000Z");
+
+  assert.equal(hasAllCopiedMeals(summary.entries, entriesByDate["2026-12-19"]), false);
+  const fullDay = [...entriesByDate["2026-12-19"], ...copiedSubset];
+  assert.equal(hasAllCopiedMeals(summary.entries, fullDay), true);
+  assert.equal(buildTargetMealSignatureSet(fullDay).size, 2);
+});
+
+test("macros validate optional inputs, sum totals, and compute planner targets", () => {
+  const empty = parseMacroInputs("", "  ", "");
+  assert.equal(empty.errorKey, "");
+  assert.deepEqual(empty.macros, {});
+
+  const invalid = parseMacroInputs("1200", "", "");
+  assert.equal(invalid.errorKey, "errorMacroRange");
+
+  const parsed = parseMacroInputs("24.44", "30", "8.5");
+  assert.equal(parsed.errorKey, "");
+  assert.deepEqual(parsed.macros, { proteinG: 24.4, carbsG: 30, fatG: 8.5 });
+
+  assert.deepEqual(sanitizeOptionalMacros({ proteinG: 20, carbsG: -5, fatG: Number.NaN }), {
+    proteinG: 20,
+  });
+
+  const totals = sumDayMacros([
+    { proteinG: 12.2, carbsG: 30, fatG: 5 },
+    { proteinG: 20.3, carbsG: 40.5 },
+  ]);
+  assert.equal(totals.hasAnyMacros, true);
+  assert.equal(totals.proteinG, 32.5);
+  assert.equal(totals.carbsG, 70.5);
+  assert.equal(totals.fatG, 5);
+
+  const targets = calculateMacroTargets(2000, 70, "loseFast");
+  assert.equal(targets.proteinG, 126);
+  assert.equal(targets.fatG, 56);
+  assert.ok(targets.carbsG > 200);
+
+  const fallback = calculateMacroTargets(2000);
+  assert.equal(fallback.proteinG, 125);
+
+  const plan = calculateCaloriePlan({
+    sex: "male",
+    age: 28,
+    heightCm: 175,
+    weightKg: 70,
+    activity: "moderate",
+    goal: "loseFast",
+  });
+  assert.ok(plan.macroTargets);
+});
+
+test("starter food library supports bilingual search and category filtering", () => {
+  assert.ok(STARTER_FOOD_LIBRARY.length >= 35);
+
+  const zhHits = searchFoodLibrary("鸡胸肉", "All", "en");
+  assert.ok(zhHits.some((item) => item.id === "chicken-breast-grilled"));
+
+  const enHits = searchFoodLibrary("salmon", "Dinner", "zh-CN");
+  assert.ok(enHits.some((item) => item.id === "salmon-fillet"));
+
+  const snacks = searchFoodLibrary("", "Snack", "en");
+  assert.ok(snacks.length >= 5);
+  assert.ok(snacks.every((item) => item.category === "Snack"));
+});
+
+test("backup exports JSON/CSV and validates imported JSON safely", () => {
+  const sample = buildSampleDataset("2026-12-19", "en");
+  sample.entriesByDate["2026-12-19"] = [
+    {
+      id: "m-csv",
+      name: 'Chicken, "roasted"',
+      calories: 420,
+      category: "Lunch",
+      createdAt: "2026-12-19T12:00:00.000Z",
+      proteinG: 40,
+      carbsG: 12,
+      fatG: 18,
+    },
+  ];
+
+  const json = serializeBackupJson(sample, "2026-12-19T12:30:00.000Z");
+  const restored = parseBackupJson(json);
+  assert.equal(restored.errorKey, "");
+  assert.ok(restored.state);
+  assert.equal(restored.state?.isSampleData, false);
+  assert.equal(restored.state?.entriesByDate["2026-12-19"][0].proteinG, 40);
+
+  const rawRestored = parseBackupJson(JSON.stringify({ goal: 1800, weightsByDate: { "2026-12-19": 67.5 } }));
+  assert.equal(rawRestored.errorKey, "");
+  assert.equal(rawRestored.state?.goal, 1800);
+
+  const emptyBackup = parseBackupJson(JSON.stringify({ goal: 2000, entriesByDate: {} }));
+  assert.equal(emptyBackup.errorKey, "");
+  assert.equal(emptyBackup.state?.clearedByUser, true);
+
+  assert.equal(parseBackupJson("   ").errorKey, "errorBackupEmpty");
+  assert.equal(parseBackupJson("{bad json").errorKey, "errorBackupInvalidJson");
+  assert.equal(parseBackupJson('{"hello":"world"}').errorKey, "errorBackupInvalidFormat");
+
+  const mealsCsv = serializeMealsCsv(
+    { "2026-12-19": sample.entriesByDate["2026-12-19"] },
+    { "2026-12-19": 2000 },
+    1800
+  );
+  assert.ok(mealsCsv.includes('"Chicken, ""roasted"""'));
+  assert.ok(mealsCsv.includes(",420,40,12,18,2000,"));
+
+  const weightsCsv = serializeWeightsCsv({ "2026-12-19": 68.4, "2026-12-18": 68.5 });
+  assert.equal(weightsCsv, "date,weight_kg\n2026-12-18,68.5\n2026-12-19,68.4");
+});
+
+test("water tracker sanitizes maps, clamps daily totals, and summarizes cups", () => {
+  assert.deepEqual(
+    sanitizeWaterMap({
+      "2026-12-19": 1250.4,
+      "2026-12-18": 0,
+      "bad-date": 500,
+      "2026-12-17": 15000,
+    }),
+    { "2026-12-19": 1250, "2026-12-17": 10000 }
+  );
+  assert.equal(sanitizeWaterGoal(2500), 2500);
+  assert.equal(sanitizeWaterGoal(200), 2000);
+  assert.equal(clampDailyWater(-100), 0);
+  assert.equal(clampDailyWater(12000), 10000);
+
+  const summary = getWaterSummary(1250, 2000);
+  assert.equal(summary.cupsCurrent, 5);
+  assert.equal(summary.cupsGoal, 8);
+  assert.equal(summary.percentRaw, 63);
+  assert.equal(summary.remainingMl, 750);
+  assert.equal(summary.reached, false);
+
+  const done = getWaterSummary(2250, 2000);
+  assert.equal(done.reached, true);
+  assert.equal(done.percentBar, 100);
+  assert.equal(done.remainingMl, 0);
+});
+
+test("weekly insight aligns 7-day average intake with weight trends across goals", () => {
+  const sample = buildSampleDataset("2026-12-19", "en");
+  const sampleInsight = calculateWeeklyInsight(
+    sample.entriesByDate,
+    sample.goalByDate,
+    sample.goal,
+    sample.weightsByDate,
+    "2026-12-19",
+    "loseFast"
+  );
+  assert.equal(sampleInsight.loggedMealDays, 7);
+  assert.ok(sampleInsight.avgDailyCalories !== null && sampleInsight.avgDailyCalories > 0);
+  assert.ok(sampleInsight.weightChangeKg !== null && sampleInsight.weightChangeKg < 0);
+  assert.equal(sampleInsight.tone, "positive");
+  assert.equal(sampleInsight.messageKey, "insightLossOnTrack");
+
+  const emptyInsight = calculateWeeklyInsight({}, {}, 2000, {}, "2026-12-19", "maintain");
+  assert.equal(emptyInsight.tone, "neutral");
+  assert.equal(emptyInsight.messageKey, "insightNeedMoreData");
+
+  const overInsight = calculateWeeklyInsight(
+    {
+      "2026-12-19": [{ id: "1", name: "Feast", calories: 2600, category: "Dinner", createdAt: "" }],
+    },
+    {},
+    2000,
+    { "2026-12-15": 70, "2026-12-19": 70.4 },
+    "2026-12-19",
+    "loseFast"
+  );
+  assert.equal(overInsight.tone, "warning");
+  assert.equal(overInsight.messageKey, "insightLossOverGoal");
+
+  const gainInsight = calculateWeeklyInsight(
+    {
+      "2026-12-19": [{ id: "1", name: "Bulk", calories: 2800, category: "Dinner", createdAt: "" }],
+    },
+    {},
+    2700,
+    { "2026-12-15": 70, "2026-12-19": 70.5 },
+    "2026-12-19",
+    "gainMild"
+  );
+  assert.equal(gainInsight.tone, "positive");
+  assert.equal(gainInsight.messageKey, "insightGainOnTrack");
+});

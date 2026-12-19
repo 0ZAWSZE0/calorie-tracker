@@ -1,65 +1,88 @@
-# Daily Calorie Tracker
+# Calorie Tracker (React Native + Expo)
 
-A mobile-first mini program for tracking daily calorie intake, planning daily calorie goals, and tracking weight trends—built with plain HTML, CSS, and JavaScript.
+A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, and weight-tracking app built with **React Native**, **Expo Router**, and **TypeScript**.
 
-## Mobile-First Layout
+## Tech Stack
 
-- **Sticky top bar** with quick language switching (`English` / `简体中文`)
-- **Bottom navigation tabs** (`Today` / `Calendar` / `Weight` / `Plan`) designed for one-handed phone use and safe-area insets
-- **Single-tap day switcher** (`‹` / `›` / `Today`) above your daily calorie progress summary
+- **Mobile Framework:** React Native `0.88` + Expo SDK `58` + Expo Router (`src/app/`)
+- **Language:** TypeScript (`strict: true`)
+- **Persistence:** `@react-native-async-storage/async-storage` (`localStorage` on Web, native storage on iOS/Android)
+- **Charts & Icons:** `react-native-svg` + `@expo/vector-icons` (`Ionicons`)
+- **Localization:** `expo-localization` + English (`en`) & Simplified Chinese (`zh-CN`) dictionaries
+
+## Features
+
+- **Today (`src/app/(tabs)/index.tsx`):**
+  - Daily calorie intake summary (`Consumed`, `Daily Goal`, `Remaining` / `Over Goal`, progress bar)
+  - Quick day steppers (`‹` / date modal / `›` / `Today`)
+  - Meal logging with **Quick Add** chips (pinned `★` Favorites + Recent meals), **Starter Food Library** (`FoodLibraryModal`), optional **Macros** (`P / C / F`), and **Copy Yesterday** (`Copy All` or `CopyYesterdayModal`)
+  - **In-place meal editing** (`MealEditorModal`, including optional macros), favorite toggling (`★`/`☆`), macro progress bars, **Water Intake** tracker (`WaterTrackerCard`), per-category breakdown, and **7-Day Weekly Insight** (`WeeklyInsightCard`)
+- **Calendar (`src/app/(tabs)/calendar.tsx`):**
+  - Monthly color-coded grid (`Within goal`, `Over goal`, `No log`), logging streak, monthly averages, and per-day `goalByDate` snapshots
+  - Tap any day to inspect its breakdown or jump into **Today**
+- **Weight (`src/app/(tabs)/weight.tsx`):**
+  - Daily weight log (`kg` / `公斤`) with `7d` / `30d` / `all` filters, interactive `react-native-svg` trend line chart, and **7-Day Weekly Insight** (`WeeklyInsightCard`)
+- **Plan (`src/app/(tabs)/plan.tsx`):**
+  - Smart Calorie Planner (Mifflin-St Jeor BMR, TDEE activity multipliers, weight-loss / muscle-gain targets, daily macro targets, safety floors)
+  - Custom daily calorie & water goal overrides, **JSON & CSV Backup Export / Import** (`BackupModal`), & 21-day Demo Data controls (`Load Sample Data` / `Clear All Data`)
+
+## Product Roadmap (Implemented vs. Unimplemented)
+
+### Product Features
+
+#### Implemented
+- [x] **Core Daily Calorie Logging & Localization** — Log meals by category (`Breakfast`, `Lunch`, `Dinner`, `Snack`) with progress bar, day navigation, English (`en`) & Simplified Chinese (`zh-CN`) i18n, and 21-day demo data.
+- [x] **Smart Calorie Planner** — Automatic BMR/TDEE calculation with fitness goal presets (fat loss, maintenance, muscle gain) and daily safety floors.
+- [x] **Daily Weight Tracking & Trend Chart** — Daily weight log with `7d` / `30d` / `all` filters, period delta/average stats, and an interactive `react-native-svg` line chart.
+- [x] **Daily Nutrition Intake Calendar + `goalByDate` Snapshots (`P0`)** — Monthly color-coded adherence grid, logging streak, monthly averages, 1-tap `Day Details` drill-down, and historical goal snapshots.
+- [x] **Recent & Starred Favorite Foods (`P0`)** — Star toggle on meals and horizontal `Quick Add` chips pinning `★` favorites first, followed by deduplicated recent items.
+- [x] **In-Place Meal Editing (`P0`)** — Tap any logged meal entry to edit its name, calories, or category (or delete it) in `MealEditorModal`.
+- [x] **Copy Meal from Yesterday / Copy Yesterday (`P0`)** — One-tap `Copy All` shortcut or interactive picker sheet (`CopyYesterdayModal`) with category filters and duplicate checks.
+- [x] **Built-in Starter Food Calorie Reference Library (`P1`)** — Searchable bilingual (`en` / `zh-CN`) catalog of 40 common foods (`FoodLibraryModal`) with serving estimates, macros, fill-form tap, and one-tap `+` logging.
+- [x] **Optional Macronutrient Tracking (`P1`)** — Suggested daily protein/carbs/fat targets in `Plan`, macro progress bars on `Today`, and optional gram inputs in logging & `MealEditorModal`.
+- [x] **JSON & CSV Backup Export / Import (`P1`)** — Export full JSON backups or Meals/Weights CSV (share & Web download), and validate/restore pasted JSON backups in `BackupModal`.
+- [x] **Calorie × Weight Weekly Insight Card (`P2`)** — 7-day average calorie intake paired with recent weight trend and goal-aware feedback across `Today` and `Weight`.
+- [x] **Water Intake Counter** — Lightweight one-tap daily hydration tracker (`-250 / +250 / +500 ml`, reset, cups & progress bar) on `Today` with configurable goal in `Plan`.
+
+#### Not Yet Implemented
+- None — all planned product features are complete! Next focus is commercial architecture & backend sync below.
+
+### Commercial Architecture & Mobile Directions
+
+#### Implemented
+- [x] **Cross-Platform Mobile Frontend (React Native + Expo + TypeScript)** — Migrated from the vanilla web prototype to Expo SDK `58`, Expo Router, strict TypeScript, `AsyncStorage`, and Android emulator debugging.
+
+#### Not Yet Implemented
+- [ ] **User Accounts & Cloud Sync** — `Supabase` (PostgreSQL + Auth, including Sign in with Apple / Google) for multi-device backup and recovery.
+- [ ] **Offline-First Local SQLite Database & Sync Engine** — Structured `expo-sqlite` storage with reliable offline logging and background sync.
+- [ ] **Barcode Scanning & External Food Databases** — Camera barcode lookup (Open Food Facts / USDA / localized food APIs) and AI photo/text meal estimation.
+- [ ] **Native Health & Engagement APIs** — Apple HealthKit / Google Health Connect sync, plus local meal reminders and push notifications.
+- [ ] **Subscriptions & App Store Release Pipeline** — In-app subscriptions (`RevenueCat` / Apple IAP / Google Play Billing) and Expo EAS production builds for App Store & Google Play.
 
 ## Project Structure
 
-- `index.html` — Page structure and form controls
-- `styles.css` — Layout, colors, and responsive styling
-- `i18n.js` — Language definitions (`en`, `zh-CN`), translations, and DOM translation helper
-- `planner.js` — Physical profile validation, Mifflin-St Jeor BMR/TDEE math, and goal-based calorie limits
-- `weight.js` — Daily weight validation, date-range summaries, and SVG trend line chart rendering
-- `calendar.js` — Monthly intake calendar grid, logging streak calculation, and per-day goal snapshots
-- `sampleData.js` — 21-day bilingual sample meal, weight, and profile generator for quick previews
-- `app.js` — Calorie calculations, meal logging, calendar history, smart planner, weight tracking, and `localStorage` persistence
-- `.gitignore` — Files and folders that Git should not track
+- `src/app/` — Expo Router layouts and 4 bottom-tab screens
+- `src/components/` — Reusable mobile UI components (`DateBar`, `QuickFoodChips`, `CopyYesterdayModal`, `FoodLibraryModal`, `MealEditorModal`, `BackupModal`, `WaterTrackerCard`, `WeeklyInsightCard`, `WeightTrendChart`, `LanguageToggle`)
+- `src/context/` — `TrackerContext` state & persistence orchestration
+- `src/lib/` — Pure TypeScript domain modules (`i18n.ts`, `planner.ts`, `macros.ts`, `water.ts`, `insights.ts`, `foodLibrary.ts`, `backup.ts`, `weight.ts`, `calendar.ts`, `recents.ts`, `copyMeals.ts`, `sampleData.ts`, `storage.ts`, `date.ts`)
+- `src/types/` — Shared TypeScript interfaces
+- `tests/` — Automated domain unit tests (`npm test`)
 
-## Smart Calorie Planner
-
-Enter your sex, age, height, weight, activity level, and fitness goal (weight loss, gentle fat loss, maintenance, lean muscle gain, or muscle gain) to automatically calculate your BMR, maintenance TDEE, and recommended daily intake limit—and apply it directly to your daily goal.
-
-## Daily Weight Tracker
-
-Log your daily weight (`kg` / `公斤`) for any date, filter between the last 7 days, last 30 days, or all time, and view your latest weight, period change, period average, and an interactive SVG trend line chart.
-
-## Daily Nutrition Intake Calendar
-
-Open the **Calendar / 日历** tab to view a color-coded monthly grid of logged days (`Within goal`, `Over goal`, `No log`), monthly consistency stats and current logging streak, and tap any day to inspect its meal breakdown or jump straight into editing it in **Today**. Historical calorie limits are preserved per day via `goalByDate` snapshots.
-
-## Languages (Internationalization)
-
-The app supports **English** (`en`) and **Simplified Chinese** (`zh-CN` / `简体中文`).
-
-- On first visit, it automatically picks Simplified Chinese if your browser language starts with `zh` (such as `zh-CN`), otherwise English.
-- You can switch languages anytime using the **Language / 语言** dropdown in the top right; your choice is saved in `localStorage`.
-- To add another language later, add its code and translation keys in `i18n.js`.
-
-## How to Run Locally
-
-Because this project has no build step or dependencies, you can run it in either of two ways:
-
-1. **Double-click `index.html`** to open it directly in your browser.
-2. Or run a quick local web server from this directory:
-
-   ```powershell
-   python -m http.server 8000
-   ```
-
-   Then visit `http://localhost:8000`.
-
-## Beginner Git Workflow
-
-After making changes to your files, you can save and upload them to GitHub with:
+## Running Locally
 
 ```powershell
-git status                 # See which files changed
-git add .                  # Stage your changes for a commit
-git commit -m "Describe your change"
-git push                   # Upload commits to GitHub
+npm install
+npm run start     # Scan QR code in Expo Go (iOS / Android)
+npm run web       # Preview in desktop/mobile browser
+npm run android   # Launch on Android emulator / device
 ```
+
+## Verification Commands
+
+```powershell
+npm run typecheck
+npm test
+npx expo-doctor
+```
+
+> Note: The earlier vanilla HTML/CSS/JS prototype is preserved in Git on the `web-prototype` branch.

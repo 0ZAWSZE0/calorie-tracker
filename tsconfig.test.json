@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "ignoreDeprecations": "6.0",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": false,
+    "outDir": ".test-dist",
+    "rootDir": ".",
+    "types": ["node"]
+  },
+  "include": [
+    "src/types/**/*.ts",
+    "src/lib/date.ts",
+    "src/lib/i18n.ts",
+    "src/lib/planner.ts",
+    "src/lib/weight.ts",
+    "src/lib/calendar.ts",
+    "src/lib/recents.ts",
+    "src/lib/sampleData.ts",
+    "tests/**/*.ts"
+  ]
+}
