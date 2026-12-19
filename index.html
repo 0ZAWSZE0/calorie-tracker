@@ -2,130 +2,694 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover"
+    />
     <title>Daily Calorie Tracker</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <main class="container">
-      <header class="header">
-        <div>
-          <h1>Daily Calorie Tracker</h1>
-          <p class="subtitle">Log your meals and keep track of your daily calorie goal.</p>
+    <div class="app-shell">
+      <header class="app-topbar">
+        <div class="topbar-brand">
+          <h1 data-i18n="appTitle">Daily Calorie Tracker</h1>
         </div>
-        <div class="date-controls">
-          <label for="date-picker">Date</label>
-          <input type="date" id="date-picker" />
-          <button type="button" id="today-btn" class="btn-secondary">Today</button>
+        <div class="language-controls">
+          <label class="sr-only" for="language-select" data-i18n="languageLabel">Language</label>
+          <select id="language-select" aria-label="Language" data-i18n-aria-label="languageLabel"></select>
         </div>
       </header>
 
-      <section class="card summary-card" aria-label="Daily calorie summary">
-        <div class="stats-grid">
-          <div class="stat">
-            <span class="stat-label">Consumed</span>
-            <strong class="stat-value"><span id="consumed-calories">0</span> kcal</strong>
-          </div>
-          <div class="stat">
-            <span class="stat-label">Daily Goal</span>
-            <strong class="stat-value"><span id="goal-calories">2000</span> kcal</strong>
-          </div>
-          <div class="stat">
-            <span id="remaining-label" class="stat-label">Remaining</span>
-            <strong class="stat-value"><span id="remaining-calories">2000</span> kcal</strong>
-          </div>
-        </div>
-
-        <div
-          class="progress-track"
-          id="progress-track"
-          role="progressbar"
-          aria-label="Daily calorie progress"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow="0"
+      <main class="app-content">
+        <section
+          id="panel-today"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-today"
+          data-tab-panel="today"
         >
-          <div class="progress-fill" id="progress-fill"></div>
-        </div>
-        <p id="progress-note" class="progress-note">0% of your daily goal</p>
-
-        <form id="goal-form" class="goal-form">
-          <label for="goal-input">Daily Goal (kcal)</label>
-          <div class="goal-input-row">
+          <div class="date-bar">
+            <button
+              type="button"
+              id="prev-day-btn"
+              class="icon-btn"
+              aria-label="Previous day"
+              data-i18n-aria-label="prevDayAria"
+            >
+              &#8249;
+            </button>
             <input
-              type="number"
-              id="goal-input"
-              min="200"
-              max="10000"
-              step="50"
-              value="2000"
-              required
+              type="date"
+              id="date-picker"
+              aria-label="Date"
+              data-i18n-aria-label="dateLabel"
             />
-            <button type="submit" class="btn-secondary">Update Goal</button>
+            <button
+              type="button"
+              id="next-day-btn"
+              class="icon-btn"
+              aria-label="Next day"
+              data-i18n-aria-label="nextDayAria"
+            >
+              &#8250;
+            </button>
+            <button
+              type="button"
+              id="today-btn"
+              class="btn-secondary btn-compact"
+              data-i18n="todayButton"
+            >
+              Today
+            </button>
           </div>
-        </form>
-      </section>
 
-      <section class="card" aria-label="Log a meal">
-        <h2>Log Food or Meal</h2>
-        <form id="entry-form" class="entry-form" novalidate>
-          <div class="field">
-            <label for="food-name">Food / Meal</label>
-            <input
-              type="text"
-              id="food-name"
-              maxlength="80"
-              placeholder="e.g., Oatmeal with banana"
-              required
+          <div id="sample-data-banner" class="sample-banner" hidden>
+            <span data-i18n="sampleBannerText">Showing 21-day sample data</span>
+            <button
+              type="button"
+              id="clear-sample-btn"
+              class="btn-link"
+              data-i18n="clearSampleButton"
+            >
+              Clear Sample
+            </button>
+          </div>
+
+          <section
+            class="card summary-card"
+            aria-label="Daily calorie summary"
+            data-i18n-aria-label="summarySectionAria"
+          >
+            <div class="stats-grid">
+              <div class="stat">
+                <span class="stat-label" data-i18n="consumedLabel">Consumed</span>
+                <strong class="stat-value">
+                  <span id="consumed-calories">0</span> <span data-i18n="unitKcal">kcal</span>
+                </strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="dailyGoalLabel">Daily Goal</span>
+                <strong class="stat-value">
+                  <span id="goal-calories">2000</span> <span data-i18n="unitKcal">kcal</span>
+                </strong>
+                <span id="goal-plan-badge" class="goal-badge" hidden></span>
+              </div>
+              <div class="stat">
+                <span id="remaining-label" class="stat-label" data-i18n="remainingLabel">
+                  Remaining
+                </span>
+                <strong class="stat-value">
+                  <span id="remaining-calories">2000</span> <span data-i18n="unitKcal">kcal</span>
+                </strong>
+              </div>
+            </div>
+
+            <div
+              class="progress-track"
+              id="progress-track"
+              role="progressbar"
+              aria-label="Daily calorie progress"
+              data-i18n-aria-label="progressBarAria"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="0"
+            >
+              <div class="progress-fill" id="progress-fill"></div>
+            </div>
+            <p id="progress-note" class="progress-note">0% of your daily goal</p>
+          </section>
+
+          <section class="card" aria-label="Log a meal" data-i18n-aria-label="logMealSectionAria">
+            <h2 data-i18n="logMealHeading">Log Food or Meal</h2>
+            <form id="entry-form" class="entry-form" novalidate>
+              <div class="field field-span-2">
+                <label for="food-name" data-i18n="foodNameLabel">Food / Meal</label>
+                <input
+                  type="text"
+                  id="food-name"
+                  maxlength="80"
+                  placeholder="e.g., Oatmeal with banana"
+                  data-i18n-placeholder="foodNamePlaceholder"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="food-calories" data-i18n="caloriesLabel">Calories (kcal)</label>
+                <input
+                  type="number"
+                  id="food-calories"
+                  inputmode="numeric"
+                  min="1"
+                  max="5000"
+                  step="1"
+                  placeholder="e.g., 350"
+                  data-i18n-placeholder="caloriesPlaceholder"
+                  required
+                />
+              </div>
+              <div class="field">
+                <label for="food-category" data-i18n="mealCategoryLabel">Meal</label>
+                <select id="food-category">
+                  <option value="Breakfast" data-i18n="categoryBreakfast">Breakfast</option>
+                  <option value="Lunch" data-i18n="categoryLunch">Lunch</option>
+                  <option value="Dinner" data-i18n="categoryDinner">Dinner</option>
+                  <option value="Snack" data-i18n="categorySnack">Snack</option>
+                </select>
+              </div>
+              <div class="field field-span-2 field-submit">
+                <button type="submit" class="btn-primary" data-i18n="addEntryButton">
+                  Add Entry
+                </button>
+              </div>
+            </form>
+            <p id="form-error" class="form-error" role="alert" hidden></p>
+          </section>
+
+          <section
+            class="card"
+            aria-label="Calories by meal category"
+            data-i18n-aria-label="categorySectionAria"
+          >
+            <h2 data-i18n="categoryHeading">By Meal Category</h2>
+            <div id="category-summary" class="category-grid"></div>
+          </section>
+
+          <section class="card" aria-label="Logged entries" data-i18n-aria-label="entriesSectionAria">
+            <div class="section-header">
+              <h2 data-i18n="entriesHeading">Logged Entries</h2>
+              <button
+                type="button"
+                id="clear-day-btn"
+                class="btn-danger-outline"
+                data-i18n="clearDayButton"
+                hidden
+              >
+                Clear Day
+              </button>
+            </div>
+            <p id="empty-state" class="empty-state" data-i18n="emptyState">
+              No foods logged for this date yet. Add your first meal above!
+            </p>
+            <ul id="entries-list" class="entries-list"></ul>
+          </section>
+        </section>
+
+        <section
+          id="panel-calendar"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-calendar"
+          data-tab-panel="calendar"
+          hidden
+        >
+          <section
+            class="card calendar-summary-card"
+            aria-label="Daily nutrition intake calendar"
+            data-i18n-aria-label="calendarSectionAria"
+          >
+            <div class="section-header">
+              <h2 data-i18n="calendarHeading">Intake Calendar</h2>
+              <button
+                type="button"
+                id="calendar-this-month-btn"
+                class="btn-secondary btn-compact"
+                data-i18n="thisMonthButton"
+              >
+                This Month
+              </button>
+            </div>
+
+            <div class="date-bar month-bar">
+              <button
+                type="button"
+                id="prev-month-btn"
+                class="icon-btn"
+                aria-label="Previous month"
+                data-i18n-aria-label="prevMonthAria"
+              >
+                &#8249;
+              </button>
+              <strong id="calendar-month-label" class="month-label">2026-12</strong>
+              <button
+                type="button"
+                id="next-month-btn"
+                class="icon-btn"
+                aria-label="Next month"
+                data-i18n-aria-label="nextMonthAria"
+              >
+                &#8250;
+              </button>
+            </div>
+
+            <div class="calendar-stats-grid">
+              <div class="stat">
+                <span class="stat-label" data-i18n="calendarDaysLoggedLabel">Days Logged</span>
+                <strong class="stat-value" id="calendar-days-logged">0</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="calendarOnTargetLabel">On Target</span>
+                <strong class="stat-value" id="calendar-on-target">--</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="calendarDailyAvgLabel">Daily Average</span>
+                <strong class="stat-value" id="calendar-daily-avg">--</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="calendarStreakLabel">Current Streak</span>
+                <strong class="stat-value" id="calendar-streak">0 days</strong>
+              </div>
+            </div>
+          </section>
+
+          <section class="card calendar-grid-card">
+            <div class="calendar-legend">
+              <span class="legend-item">
+                <span class="legend-dot dot-within" aria-hidden="true"></span>
+                <span data-i18n="calendarStatusWithin">Within goal</span>
+              </span>
+              <span class="legend-item">
+                <span class="legend-dot dot-over" aria-hidden="true"></span>
+                <span data-i18n="calendarStatusOver">Over goal</span>
+              </span>
+              <span class="legend-item">
+                <span class="legend-dot dot-empty" aria-hidden="true"></span>
+                <span data-i18n="calendarStatusEmpty">No log</span>
+              </span>
+            </div>
+
+            <div class="calendar-weekdays" aria-hidden="true">
+              <span data-i18n="weekdaySun">Sun</span>
+              <span data-i18n="weekdayMon">Mon</span>
+              <span data-i18n="weekdayTue">Tue</span>
+              <span data-i18n="weekdayWed">Wed</span>
+              <span data-i18n="weekdayThu">Thu</span>
+              <span data-i18n="weekdayFri">Fri</span>
+              <span data-i18n="weekdaySat">Sat</span>
+            </div>
+
+            <div id="calendar-grid" class="calendar-grid" role="grid"></div>
+          </section>
+
+          <section class="card calendar-detail-card" id="calendar-detail-card">
+            <div class="section-header">
+              <div>
+                <h2 data-i18n="calendarDetailHeading">Day Details</h2>
+                <p id="calendar-detail-date" class="detail-date"></p>
+              </div>
+              <span id="calendar-detail-badge" class="detail-status-pill"></span>
+            </div>
+            <p id="calendar-detail-summary" class="detail-summary"></p>
+            <div id="calendar-detail-categories" class="detail-categories"></div>
+            <button
+              type="button"
+              id="calendar-open-day-btn"
+              class="btn-secondary btn-full"
+              data-i18n="calendarOpenDayButton"
+            >
+              Open in Today
+            </button>
+          </section>
+        </section>
+
+        <section
+          id="panel-weight"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-weight"
+          data-tab-panel="weight"
+          hidden
+        >
+          <section
+            class="card weight-card"
+            aria-label="Daily weight tracker"
+            data-i18n-aria-label="weightSectionAria"
+          >
+            <div class="section-header">
+              <h2 data-i18n="weightHeading">Daily Weight Tracker</h2>
+              <div class="weight-range-controls">
+                <label class="sr-only" for="weight-range" data-i18n="weightRangeLabel">Range</label>
+                <select id="weight-range" aria-label="Range" data-i18n-aria-label="weightRangeLabel">
+                  <option value="7d" data-i18n="weightRange7d">Last 7 days</option>
+                  <option value="30d" data-i18n="weightRange30d" selected>Last 30 days</option>
+                  <option value="all" data-i18n="weightRangeAll">All time</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="stats-grid">
+              <div class="stat">
+                <span class="stat-label" data-i18n="weightLatestLabel">Latest Weight</span>
+                <strong class="stat-value" id="weight-latest-value">--</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="weightChangeLabel">Period Change</span>
+                <strong class="stat-value" id="weight-change-value">--</strong>
+              </div>
+              <div class="stat">
+                <span class="stat-label" data-i18n="weightAverageLabel">Period Average</span>
+                <strong class="stat-value" id="weight-average-value">--</strong>
+              </div>
+            </div>
+
+            <div class="weight-chart-wrap">
+              <p id="weight-chart-empty" class="empty-state" data-i18n="weightChartEmpty">
+                Log your first daily weight above to see your trend chart.
+              </p>
+              <div id="weight-chart" class="weight-chart" hidden></div>
+              <p id="weight-chart-hint" class="plan-disclaimer" hidden></p>
+            </div>
+          </section>
+
+          <section class="card" aria-label="Log weight" data-i18n-aria-label="saveWeightButton">
+            <form id="weight-form" class="weight-form" novalidate>
+              <div class="field">
+                <label for="weight-date" data-i18n="weightDateLabel">Date</label>
+                <input type="date" id="weight-date" required />
+              </div>
+              <div class="field">
+                <label for="weight-input" data-i18n="weightInputLabel">Weight (kg)</label>
+                <input
+                  type="number"
+                  id="weight-input"
+                  inputmode="decimal"
+                  min="30"
+                  max="250"
+                  step="0.1"
+                  placeholder="e.g., 68.5"
+                  data-i18n-placeholder="weightPlaceholder"
+                  required
+                />
+              </div>
+              <div class="field field-span-2 field-submit">
+                <button type="submit" class="btn-primary" data-i18n="saveWeightButton">
+                  Save Weight
+                </button>
+              </div>
+            </form>
+            <p id="weight-error" class="form-error" role="alert" hidden></p>
+
+            <div id="weight-history-wrap" class="weight-history-wrap" hidden>
+              <h3 class="subsection-heading" data-i18n="weightHistoryHeading">Weight Log</h3>
+              <ul id="weight-list" class="entries-list weight-list"></ul>
+            </div>
+          </section>
+        </section>
+
+        <section
+          id="panel-plan"
+          class="tab-panel"
+          role="tabpanel"
+          aria-labelledby="tab-plan"
+          data-tab-panel="plan"
+          hidden
+        >
+          <section
+            class="card planner-card"
+            aria-label="Daily calorie intake planner"
+            data-i18n-aria-label="plannerSectionAria"
+          >
+            <h2 data-i18n="plannerHeading">Smart Calorie Planner</h2>
+            <p class="section-intro" data-i18n="plannerDescription">
+              Enter your physical details and goal to automatically plan your daily calorie limit.
+            </p>
+
+            <form id="planner-form" class="planner-form" novalidate>
+              <div class="planner-grid">
+                <div class="field">
+                  <label for="plan-sex" data-i18n="sexLabel">Sex</label>
+                  <select id="plan-sex">
+                    <option value="male" data-i18n="sexMale">Male</option>
+                    <option value="female" data-i18n="sexFemale">Female</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="plan-age" data-i18n="ageLabel">Age (years)</label>
+                  <input
+                    type="number"
+                    id="plan-age"
+                    inputmode="numeric"
+                    min="15"
+                    max="100"
+                    step="1"
+                    placeholder="e.g., 28"
+                    data-i18n-placeholder="agePlaceholder"
+                    required
+                  />
+                </div>
+                <div class="field">
+                  <label for="plan-height" data-i18n="heightLabel">Height (cm)</label>
+                  <input
+                    type="number"
+                    id="plan-height"
+                    inputmode="decimal"
+                    min="100"
+                    max="250"
+                    step="0.5"
+                    placeholder="e.g., 170"
+                    data-i18n-placeholder="heightPlaceholder"
+                    required
+                  />
+                </div>
+                <div class="field">
+                  <label for="plan-weight" data-i18n="weightLabel">Weight (kg)</label>
+                  <input
+                    type="number"
+                    id="plan-weight"
+                    inputmode="decimal"
+                    min="30"
+                    max="250"
+                    step="0.5"
+                    placeholder="e.g., 65"
+                    data-i18n-placeholder="weightPlaceholder"
+                    required
+                  />
+                </div>
+                <div class="field field-span-2">
+                  <label for="plan-activity" data-i18n="activityLabel">Activity Level</label>
+                  <select id="plan-activity">
+                    <option value="sedentary" data-i18n="activitySedentary">
+                      Sedentary (little or no exercise)
+                    </option>
+                    <option value="light" data-i18n="activityLight">
+                      Lightly active (1–3 days/week)
+                    </option>
+                    <option value="moderate" data-i18n="activityModerate" selected>
+                      Moderately active (3–5 days/week)
+                    </option>
+                    <option value="active" data-i18n="activityActive">
+                      Very active (6–7 days/week)
+                    </option>
+                    <option value="extra" data-i18n="activityExtra">
+                      Extra active (intense daily training)
+                    </option>
+                  </select>
+                </div>
+                <div class="field field-span-2">
+                  <label for="plan-goal" data-i18n="planGoalLabel">Fitness Goal</label>
+                  <select id="plan-goal">
+                    <option value="loseFast" data-i18n="planGoalLoseFast">
+                      Weight Loss (-500 kcal/day)
+                    </option>
+                    <option value="loseMild" data-i18n="planGoalLoseMild">
+                      Gentle Fat Loss (-300 kcal/day)
+                    </option>
+                    <option value="maintain" data-i18n="planGoalMaintain" selected>
+                      Maintain Weight (0 kcal/day)
+                    </option>
+                    <option value="gainMild" data-i18n="planGoalGainMild">
+                      Lean Muscle Gain (+250 kcal/day)
+                    </option>
+                    <option value="gainFast" data-i18n="planGoalGainFast">
+                      Muscle Gain (+450 kcal/day)
+                    </option>
+                  </select>
+                </div>
+              </div>
+              <div class="planner-actions">
+                <button type="submit" class="btn-primary" data-i18n="calculatePlanButton">
+                  Plan &amp; Apply Daily Limit
+                </button>
+              </div>
+            </form>
+            <p id="planner-error" class="form-error" role="alert" hidden></p>
+            <p id="plan-status-note" class="plan-status-note" role="status" hidden></p>
+
+            <div id="plan-result" class="plan-result" hidden>
+              <div class="plan-metrics">
+                <div class="plan-metric">
+                  <span data-i18n="planBmrLabel">BMR (Basal Metabolic Rate)</span>
+                  <strong><span id="plan-bmr-value">0</span> <span data-i18n="unitKcal">kcal</span></strong>
+                </div>
+                <div class="plan-metric">
+                  <span data-i18n="planTdeeLabel">Maintenance (TDEE)</span>
+                  <strong><span id="plan-tdee-value">0</span> <span data-i18n="unitKcal">kcal</span></strong>
+                </div>
+                <div class="plan-metric plan-metric-highlight">
+                  <span data-i18n="planTargetLabel">Recommended Limit</span>
+                  <strong><span id="plan-target-value">0</span> <span data-i18n="unitKcal">kcal</span></strong>
+                </div>
+              </div>
+              <p id="plan-delta-note" class="plan-note"></p>
+              <p id="plan-safety-note" class="plan-safety-note" hidden></p>
+              <p class="plan-disclaimer" data-i18n="planFormulaDisclaimer">
+                Estimated with the Mifflin-St Jeor equation for general guidance.
+              </p>
+            </div>
+          </section>
+
+          <section class="card" aria-label="Custom Daily Goal" data-i18n-aria-label="goalOverrideHeading">
+            <h2 data-i18n="goalOverrideHeading">Custom Daily Goal</h2>
+            <form id="goal-form" class="goal-form" novalidate>
+              <label for="goal-input" data-i18n="goalInputLabel">Daily Goal (kcal)</label>
+              <div class="goal-input-row">
+                <input
+                  type="number"
+                  id="goal-input"
+                  inputmode="numeric"
+                  min="200"
+                  max="10000"
+                  step="50"
+                  value="2000"
+                  required
+                />
+                <button type="submit" class="btn-secondary" data-i18n="updateGoalButton">
+                  Update Goal
+                </button>
+              </div>
+            </form>
+            <p id="goal-error" class="form-error" role="alert" hidden></p>
+          </section>
+
+          <section class="card" aria-label="Demo & Data Management" data-i18n-aria-label="demoDataHeading">
+            <h2 data-i18n="demoDataHeading">Demo &amp; Data Management</h2>
+            <p class="section-intro" data-i18n="demoDataDescription">
+              Load 21 days of realistic sample meals, weights, and goals to explore the charts and calendar, or clear everything to start fresh.
+            </p>
+            <div class="demo-actions">
+              <button
+                type="button"
+                id="load-sample-btn"
+                class="btn-secondary"
+                data-i18n="loadSampleButton"
+              >
+                Load Sample Data
+              </button>
+              <button
+                type="button"
+                id="clear-all-btn"
+                class="btn-danger-outline"
+                data-i18n="clearAllDataButton"
+              >
+                Clear All Data
+              </button>
+            </div>
+          </section>
+        </section>
+      </main>
+
+      <nav
+        class="bottom-nav"
+        role="tablist"
+        aria-label="Main navigation"
+        data-i18n-aria-label="navAriaLabel"
+      >
+        <button
+          type="button"
+          id="tab-today"
+          class="nav-tab is-active"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-today"
+          data-tab-target="today"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+            <path
+              d="M12 3a9 9 0 1 0 9 9h-9V3zm2 0v7h7a7.01 7.01 0 0 0-7-7z"
+              fill="currentColor"
             />
-          </div>
-          <div class="field">
-            <label for="food-calories">Calories (kcal)</label>
-            <input
-              type="number"
-              id="food-calories"
-              min="1"
-              max="5000"
-              step="1"
-              placeholder="e.g., 350"
-              required
+          </svg>
+          <span data-i18n="tabToday">Today</span>
+        </button>
+        <button
+          type="button"
+          id="tab-calendar"
+          class="nav-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-calendar"
+          data-tab-target="calendar"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+            <rect
+              x="3"
+              y="5"
+              width="18"
+              height="16"
+              rx="2"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
             />
-          </div>
-          <div class="field">
-            <label for="food-category">Meal</label>
-            <select id="food-category">
-              <option value="Breakfast">Breakfast</option>
-              <option value="Lunch">Lunch</option>
-              <option value="Dinner">Dinner</option>
-              <option value="Snack">Snack</option>
-            </select>
-          </div>
-          <div class="field field-submit">
-            <button type="submit" class="btn-primary">Add Entry</button>
-          </div>
-        </form>
-        <p id="form-error" class="form-error" role="alert" hidden></p>
-      </section>
+            <path
+              d="M8 3v4M16 3v4M3 10h18"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span data-i18n="tabCalendar">Calendar</span>
+        </button>
+        <button
+          type="button"
+          id="tab-weight"
+          class="nav-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-weight"
+          data-tab-target="weight"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+            <path
+              d="M4 17l5-5 4 3 7-8M4 20h16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          <span data-i18n="tabWeight">Weight</span>
+        </button>
+        <button
+          type="button"
+          id="tab-plan"
+          class="nav-tab"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-plan"
+          data-tab-target="plan"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="nav-icon">
+            <path
+              d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0M14 5v4M8 10v4M16 15v4"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span data-i18n="tabPlan">Plan</span>
+        </button>
+      </nav>
+    </div>
 
-      <section class="card" aria-label="Calories by meal category">
-        <h2>By Meal Category</h2>
-        <div id="category-summary" class="category-grid"></div>
-      </section>
-
-      <section class="card" aria-label="Logged entries">
-        <div class="section-header">
-          <h2>Logged Entries</h2>
-          <button type="button" id="clear-day-btn" class="btn-danger-outline" hidden>
-            Clear Day
-          </button>
-        </div>
-        <p id="empty-state" class="empty-state">
-          No foods logged for this date yet. Add your first meal above!
-        </p>
-        <ul id="entries-list" class="entries-list"></ul>
-      </section>
-    </main>
-
+    <script src="i18n.js"></script>
+    <script src="planner.js"></script>
+    <script src="weight.js"></script>
+    <script src="calendar.js"></script>
+    <script src="sampleData.js"></script>
     <script src="app.js"></script>
   </body>
 </html>
