@@ -107,10 +107,31 @@ export default function CalendarScreen() {
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <View style={styles.inner}>
-        <AppCard>
-          <View style={styles.headerRow}>
-            <Text style={styles.heading}>{t("calendarHeading")}</Text>
+        <AppCard style={styles.topCard}>
+          <View style={styles.monthRow}>
+            <View style={styles.monthBar}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
+                accessibilityLabel={t("prevMonthAria")}
+                style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.iconText}>‹</Text>
+              </Pressable>
+              <Text style={styles.monthLabel} numberOfLines={1}>
+                {formatMonthLabel(monthData.monthKey, language)}
+              </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
+                accessibilityLabel={t("nextMonthAria")}
+                style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+              >
+                <Text style={styles.iconText}>›</Text>
+              </Pressable>
+            </View>
             <Pressable
+              accessibilityRole="button"
               onPress={() => {
                 const nowISO = getTodayISO();
                 setMonthKey(nowISO.slice(0, 7));
@@ -122,59 +143,50 @@ export default function CalendarScreen() {
             </Pressable>
           </View>
 
-          <View style={styles.monthBar}>
-            <Pressable
-              onPress={() => setMonthKey((prev) => shiftMonthKey(prev, -1))}
-              accessibilityLabel={t("prevMonthAria")}
-              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.iconText}>‹</Text>
-            </Pressable>
-            <Text style={styles.monthLabel}>
-              {formatMonthLabel(monthData.monthKey, language)}
-            </Text>
-            <Pressable
-              onPress={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
-              accessibilityLabel={t("nextMonthAria")}
-              style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-            >
-              <Text style={styles.iconText}>›</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.summaryGrid}>
-            <View style={styles.summaryTile}>
-              <Text style={styles.summaryLabel}>{t("calendarDaysLoggedLabel")}</Text>
-              <Text style={styles.summaryVal}>
+          <View style={styles.statStrip}>
+            <View style={styles.statCol}>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                {t("calendarSummaryCompactLogged")}
+              </Text>
+              <Text style={styles.statVal} numberOfLines={1}>
                 {monthData.summary.loggedDays}/{monthData.summary.daysInMonth}
               </Text>
             </View>
-            <View style={styles.summaryTile}>
-              <Text style={styles.summaryLabel}>{t("calendarOnTargetLabel")}</Text>
-              <Text style={styles.summaryVal}>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                {t("calendarOnTargetLabel")}
+              </Text>
+              <Text style={styles.statVal} numberOfLines={1}>
                 {monthData.summary.onTargetRate !== null
-                  ? `${monthData.summary.onTargetDays}/${monthData.summary.loggedDays} (${monthData.summary.onTargetRate}%)`
+                  ? `${monthData.summary.onTargetRate}%`
                   : "--"}
               </Text>
             </View>
-            <View style={styles.summaryTile}>
-              <Text style={styles.summaryLabel}>{t("calendarDailyAvgLabel")}</Text>
-              <Text style={styles.summaryVal}>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                {t("calendarSummaryCompactAvg")}
+              </Text>
+              <Text style={styles.statVal} numberOfLines={1}>
                 {monthData.summary.averageCalories !== null
-                  ? `${monthData.summary.averageCalories} ${t("unitKcal")}`
+                  ? `${monthData.summary.averageCalories}`
                   : "--"}
               </Text>
             </View>
-            <View style={styles.summaryTile}>
-              <Text style={styles.summaryLabel}>{t("calendarStreakLabel")}</Text>
-              <Text style={styles.summaryVal}>
+            <View style={styles.statDivider} />
+            <View style={styles.statCol}>
+              <Text style={styles.statLabel} numberOfLines={1}>
+                {t("calendarSummaryCompactStreak")}
+              </Text>
+              <Text style={styles.statVal} numberOfLines={1}>
                 {t("calendarStreakValue", { days: monthData.summary.streak })}
               </Text>
             </View>
           </View>
         </AppCard>
 
-        <AppCard>
+        <AppCard style={styles.gridCard}>
           <View style={styles.legendRow}>
             <View style={styles.legendItem}>
               <View style={[styles.dot, { backgroundColor: COLORS.accent }]} />
@@ -254,29 +266,38 @@ export default function CalendarScreen() {
           </View>
         </AppCard>
 
-        <AppCard>
+        <AppCard style={styles.detailCard}>
           <View style={styles.detailHeader}>
-            <View>
-              <Text style={styles.headingNoMargin}>{t("calendarDetailHeading")}</Text>
-              <Text style={styles.detailDate}>{activeCalendarDate}</Text>
-            </View>
-            <View
-              style={[
-                styles.statusPill,
-                selectedStatus === "within" && styles.statusPillWithin,
-                selectedStatus === "over" && styles.statusPillOver,
-              ]}
-            >
-              <Text
+            <View style={styles.detailTitleRow}>
+              <Text style={styles.headingNoMargin}>{activeCalendarDate}</Text>
+              <View
                 style={[
-                  styles.statusPillText,
-                  selectedStatus === "within" && styles.dayNumWithin,
-                  selectedStatus === "over" && styles.dayNumOver,
+                  styles.statusPill,
+                  selectedStatus === "within" && styles.statusPillWithin,
+                  selectedStatus === "over" && styles.statusPillOver,
                 ]}
               >
-                {getStatusLabel(selectedStatus)}
-              </Text>
+                <Text
+                  style={[
+                    styles.statusPillText,
+                    selectedStatus === "within" && styles.dayNumWithin,
+                    selectedStatus === "over" && styles.dayNumOver,
+                  ]}
+                >
+                  {getStatusLabel(selectedStatus)}
+                </Text>
+              </View>
             </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setSelectedDate(activeCalendarDate);
+                router.navigate("/");
+              }}
+              style={({ pressed }) => [styles.openBtn, pressed && styles.pressed]}
+            >
+              <Text style={styles.openBtnText}>{t("calendarOpenDayButton")}</Text>
+            </Pressable>
           </View>
 
           <Text style={styles.detailSummary}>
@@ -300,16 +321,6 @@ export default function CalendarScreen() {
               ))}
             </View>
           ) : null}
-
-          <Pressable
-            onPress={() => {
-              setSelectedDate(activeCalendarDate);
-              router.navigate("/");
-            }}
-            style={({ pressed }) => [styles.openBtn, pressed && styles.pressed]}
-          >
-            <Text style={styles.openBtnText}>{t("calendarOpenDayButton")}</Text>
-          </Pressable>
         </AppCard>
       </View>
     </ScrollView>
@@ -323,59 +334,37 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 12,
-    paddingBottom: 28,
+    paddingBottom: 24,
   },
   inner: {
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
-    gap: 12,
+    gap: 10,
   },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 10,
+  topCard: {
+    paddingVertical: 10,
+    gap: 10,
   },
-  heading: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  headingNoMargin: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  thisMonthBtn: {
-    minHeight: 34,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-    justifyContent: "center",
-  },
-  thisMonthText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.text,
-  },
-  monthBar: {
+  monthRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
+  },
+  monthBar: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.md,
-    padding: 6,
-    marginBottom: 12,
+    padding: 4,
   },
   iconBtn: {
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -384,71 +373,95 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   iconText: {
-    fontSize: 21,
-    lineHeight: 23,
+    fontSize: 20,
+    lineHeight: 22,
     fontWeight: "600",
     color: COLORS.text,
   },
   monthLabel: {
     flex: 1,
     textAlign: "center",
-    fontSize: 15,
+    fontSize: 14,
     fontWeight: "700",
     color: COLORS.text,
   },
-  summaryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
+  thisMonthBtn: {
+    minHeight: 42,
+    paddingHorizontal: 11,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  summaryTile: {
-    width: "48.5%",
+  thisMonthText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  statStrip: {
+    flexDirection: "row",
+    alignItems: "center",
     backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADII.md,
-    padding: 10,
-    gap: 3,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
   },
-  summaryLabel: {
-    fontSize: 11,
+  statCol: {
+    flex: 1,
+    alignItems: "center",
+    gap: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: COLORS.border,
+  },
+  statLabel: {
+    fontSize: 10,
     fontWeight: "600",
     color: COLORS.muted,
   },
-  summaryVal: {
-    fontSize: 15,
-    fontWeight: "700",
+  statVal: {
+    fontSize: 13,
+    fontWeight: "800",
     color: COLORS.text,
+  },
+  gridCard: {
+    paddingVertical: 10,
   },
   legendRow: {
     flexDirection: "row",
     justifyContent: "flex-end",
     flexWrap: "wrap",
-    gap: 12,
-    marginBottom: 10,
+    gap: 10,
+    marginBottom: 6,
   },
   legendItem: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 4,
   },
   dot: {
-    width: 9,
-    height: 9,
+    width: 8,
+    height: 8,
     borderRadius: RADII.pill,
   },
   legendText: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.muted,
   },
   weekdaysRow: {
     flexDirection: "row",
-    marginBottom: 6,
+    marginBottom: 4,
   },
   weekdayText: {
     width: "14.285%",
     textAlign: "center",
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: COLORS.muted,
   },
@@ -461,16 +474,16 @@ const styles = StyleSheet.create({
     padding: 2,
   },
   dayCell: {
-    minHeight: 48,
-    borderRadius: RADII.md,
+    minHeight: 40,
+    borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 4,
-    paddingHorizontal: 2,
-    gap: 2,
+    paddingVertical: 2,
+    paddingHorizontal: 1,
+    gap: 1,
   },
   dayWithin: {
     backgroundColor: COLORS.accentSoft,
@@ -485,7 +498,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accent,
   },
   dayNum: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "700",
     color: COLORS.text,
   },
@@ -499,25 +512,34 @@ const styles = StyleSheet.create({
     textDecorationLine: "underline",
   },
   dayKcal: {
-    fontSize: 10,
+    fontSize: 9,
     fontWeight: "600",
     color: COLORS.muted,
+  },
+  detailCard: {
+    paddingVertical: 11,
+    gap: 7,
   },
   detailHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "flex-start",
-    marginBottom: 10,
+    alignItems: "center",
+    gap: 8,
   },
-  detailDate: {
-    marginTop: 2,
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.muted,
+  detailTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+  },
+  headingNoMargin: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: COLORS.text,
   },
   statusPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surfaceMuted,
   },
@@ -528,47 +550,46 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerBg,
   },
   statusPillText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
     color: COLORS.muted,
   },
   detailSummary: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: COLORS.text,
-    marginBottom: 10,
   },
   chipsRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 6,
-    marginBottom: 12,
   },
   detailChip: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.surfaceMuted,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
   detailChipText: {
-    fontSize: 12,
+    fontSize: 11,
     color: COLORS.text,
   },
   openBtn: {
-    minHeight: 44,
-    borderRadius: RADII.md,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   openBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.text,
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.accent,
   },
   pressed: {
     backgroundColor: "#E5ECE8",

@@ -67,13 +67,46 @@ export interface WeightEntry {
   weight: number;
 }
 
+export interface ExerciseEntry {
+  id: string;
+  name: string;
+  minutes: number;
+  caloriesBurned: number;
+  createdAt: string;
+}
+
+export interface MealComboItem extends MacroNutrients {
+  name: string;
+  calories: number;
+  category: MealCategory;
+}
+
+export interface SavedMealCombo {
+  id: string;
+  name: string;
+  items: MealComboItem[];
+  createdAt: string;
+}
+
+export type FastingProtocol = "14:10" | "16:8" | "18:6" | "20:4";
+
+export interface FastingState {
+  protocol: FastingProtocol;
+  startedAt: string | null;
+  completedCount: number;
+}
+
 export interface TrackerState {
   goal: number;
   entriesByDate: Record<string, MealEntry[]>;
   goalByDate: Record<string, number>;
   weightsByDate: Record<string, number>;
+  targetWeightKg: number | null;
+  exerciseByDate: Record<string, ExerciseEntry[]>;
+  savedMeals: SavedMealCombo[];
   waterMlByDate: Record<string, number>;
   waterGoalMl: number;
+  fastingState: FastingState;
   favoriteFoods: FavoriteFood[];
   profile: UserProfile | null;
   plannedGoalType: FitnessGoal | "";

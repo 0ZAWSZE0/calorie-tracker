@@ -1,0 +1,412 @@
+import { Ionicons } from "@expo/vector-icons";
+import React, { useEffect, useState } from "react";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { useTracker } from "../context/TrackerContext";
+import type { TranslationKey } from "../lib/i18n";
+import { parseMacroInputs } from "../lib/macros";
+import {
+  MEAL_CATEGORIES,
+  type MacroNutrients,
+  type MealCategory,
+  type QuickFoodSuggestion,
+} from "../types/tracker";
+import { QuickFoodChips } from "./QuickFoodChips";
+import { SheetModal } from "./SheetModal";
+
+export interface AddMealPrefill {
+  name: string;
+  calories: number;
+  category: MealCategory;
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+}
+
+interface AddMealModalProps {
+  visible: boolean;
+  defaultCategory: MealCategory;
+  prefill?: AddMealPrefill | null;
+  suggestions: QuickFoodSuggestion[];
+  onClose: () => void;
+  onAddMeal: (
+    payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
+  ) => void;
+  onOpenLibrary: () => void;
+  onOpenCombos: () => void;
+}
+
+export function AddMealModal({
+  visible,
+  defaultCategory,
+  prefill = null,
+  suggestions,
+  onClose,
+  onAddMeal,
+  onOpenLibrary,
+  onOpenCombos,
+}: AddMealModalProps) {
+  const { getCategoryLabel, t } = useTracker();
+  const [name, setName] = useState("");
+  const [calories, setCalories] = useState("");
+  const [category, setCategory] = useState<MealCategory>(defaultCategory);
+  const [protein, setProtein] = useState("");
+  const [carbs, setCarbs] = useState("");
+  const [fat, setFat] = useState("");
+  const [showMacros, setShowMacros] = useState(false);
+  const [errorKey, setErrorKey] = useState<TranslationKey | "">("");
+
+  useEffect(() => {
+    if (!visible) return;
+    if (prefill) {
+      setName(prefill.name);
+      setCalories(String(prefill.calories));
+      setCategory(prefill.category);
+      const hasMacros =
+        prefill.proteinG !== undefined ||
+        prefill.carbsG !== undefined ||
+        prefill.fatG !== undefined;
+      setProtein(prefill.proteinG !== undefined ? String(prefill.proteinG) : "");
+      setCarbs(prefill.carbsG !== undefined ? String(prefill.carbsG) : "");
+      setFat(prefill.fatG !== undefined ? String(prefill.fatG) : "");
+      setShowMacros(hasMacros);
+    } else {
+      setName("");
+      setCalories("");
+      setCategory(defaultCategory);
+      setProtein("");
+      setCarbs("");
+      setFat("");
+      setShowMacros(false);
+    }
+    setErrorKey("");
+  }, [visible, defaultCategory, prefill]);
+
+  const handleSubmit = () => {
+    const trimmedName = name.trim();
+    const parsedCalories = Number.parseInt(calories.trim(), 10);
+    if (!trimmedName) {
+      setErrorKey("errorFoodNameRequired");
+      return;
+    }
+    if (!Number.isInteger(parsedCalories) || parsedCalories < 1 || parsedCalories > 5000) {
+      setErrorKey("errorCaloriesRange");
+      return;
+    }
+    const macroResult = parseMacroInputs(protein, carbs, fat);
+    if (macroResult.errorKey) {
+      setErrorKey(macroResult.errorKey);
+      return;
+    }
+
+    onAddMeal({
+      name: trimmedName,
+      calories: parsedCalories,
+      category,
+      ...macroResult.macros,
+    });
+    onClose();
+  };
+
+  const handleQuickAdd = (item: QuickFoodSuggestion) => {
+    onAddMeal({
+      name: item.name,
+      calories: item.calories,
+      category: item.category,
+      proteinG: item.proteinG,
+      carbsG: item.carbsG,
+      fatG: item.fatG,
+    });
+    onClose();
+  };
+
+  return (
+    <SheetModal
+      visible={visible}
+      title={t("logMealHeading")}
+      closeLabel={t("cancelButton")}
+      onClose={onClose}
+    >
+      <View style={styles.shortcutsRow}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            onClose();
+            onOpenLibrary();
+          }}
+          style={({ pressed }) => [styles.shortcutChip, styles.libraryChip, pressed && styles.chipPressed]}
+        >
+          <Ionicons name="book-outline" size={14} color={COLORS.accent} />
+          <Text style={[styles.shortcutText, { color: COLORS.accent }]}>
+            {t("foodLibraryButton")}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            onClose();
+            onOpenCombos();
+          }}
+          style={({ pressed }) => [styles.shortcutChip, styles.comboChip, pressed && styles.chipPressed]}
+        >
+          <Ionicons name="layers-outline" size={14} color={COLORS.infoText} />
+          <Text style={[styles.shortcutText, { color: COLORS.infoText }]}>
+            {t("combosButton")}
+          </Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t("foodNameLabel")}</Text>
+        <TextInput
+          value={name}
+          onChangeText={(val) => {
+            setName(val);
+            if (errorKey) setErrorKey("");
+          }}
+          placeholder={t("foodNamePlaceholder")}
+          placeholderTextColor={COLORS.muted}
+          maxLength={80}
+          style={styles.input}
+        />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t("caloriesLabel")}</Text>
+        <TextInput
+          value={calories}
+          onChangeText={(val) => {
+            setCalories(val);
+            if (errorKey) setErrorKey("");
+          }}
+          keyboardType="number-pad"
+          placeholder={t("caloriesPlaceholder")}
+          placeholderTextColor={COLORS.muted}
+          style={styles.input}
+        />
+      </View>
+
+      <View style={styles.field}>
+        <Text style={styles.label}>{t("mealCategoryLabel")}</Text>
+        <View style={styles.catRow}>
+          {MEAL_CATEGORIES.map((cat) => {
+            const selected = cat === category;
+            const catColors = CATEGORY_COLORS[cat];
+            return (
+              <Pressable
+                key={cat}
+                accessibilityRole="button"
+                onPress={() => setCategory(cat)}
+                style={[
+                  styles.catPill,
+                  selected && {
+                    backgroundColor: catColors.bg,
+                    borderColor: catColors.text,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.catPillText,
+                    selected && { color: catColors.text, fontWeight: "700" },
+                  ]}
+                >
+                  {getCategoryLabel(cat)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </View>
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => setShowMacros((prev) => !prev)}
+        style={styles.macroToggle}
+      >
+        <Text style={styles.macroToggleText}>
+          {t(showMacros ? "macrosToggleHide" : "macrosToggleShow")}
+        </Text>
+      </Pressable>
+
+      {showMacros ? (
+        <View style={styles.macroRow}>
+          <View style={styles.macroField}>
+            <Text style={styles.macroLabel}>{t("macroProteinLabel")}</Text>
+            <TextInput
+              value={protein}
+              onChangeText={(val) => {
+                setProtein(val);
+                if (errorKey) setErrorKey("");
+              }}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={COLORS.muted}
+              style={styles.macroInput}
+            />
+          </View>
+          <View style={styles.macroField}>
+            <Text style={styles.macroLabel}>{t("macroCarbsLabel")}</Text>
+            <TextInput
+              value={carbs}
+              onChangeText={(val) => {
+                setCarbs(val);
+                if (errorKey) setErrorKey("");
+              }}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={COLORS.muted}
+              style={styles.macroInput}
+            />
+          </View>
+          <View style={styles.macroField}>
+            <Text style={styles.macroLabel}>{t("macroFatLabel")}</Text>
+            <TextInput
+              value={fat}
+              onChangeText={(val) => {
+                setFat(val);
+                if (errorKey) setErrorKey("");
+              }}
+              keyboardType="decimal-pad"
+              placeholder="0"
+              placeholderTextColor={COLORS.muted}
+              style={styles.macroInput}
+            />
+          </View>
+        </View>
+      ) : null}
+
+      <Pressable
+        accessibilityRole="button"
+        onPress={handleSubmit}
+        style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryPressed]}
+      >
+        <Text style={styles.primaryText}>{t("addEntryButton")}</Text>
+      </Pressable>
+
+      {errorKey ? <Text style={styles.errorText}>{t(errorKey)}</Text> : null}
+
+      <QuickFoodChips suggestions={suggestions} onQuickAdd={handleQuickAdd} />
+    </SheetModal>
+  );
+}
+
+const styles = StyleSheet.create({
+  shortcutsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  shortcutChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  libraryChip: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
+  },
+  comboChip: {
+    backgroundColor: COLORS.infoBg,
+    borderColor: COLORS.infoBorder,
+  },
+  chipPressed: {
+    opacity: 0.8,
+  },
+  shortcutText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  field: {
+    gap: 4,
+  },
+  label: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  input: {
+    minHeight: 42,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    paddingHorizontal: 12,
+    fontSize: 15,
+    color: COLORS.text,
+    backgroundColor: COLORS.surface,
+  },
+  catRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  catPill: {
+    minHeight: 36,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  catPillText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: COLORS.text,
+  },
+  macroToggle: {
+    alignSelf: "flex-start",
+    paddingVertical: 2,
+  },
+  macroToggleText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  macroRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  macroField: {
+    flex: 1,
+    gap: 4,
+  },
+  macroLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  macroInput: {
+    minHeight: 38,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.md,
+    paddingHorizontal: 10,
+    fontSize: 14,
+    color: COLORS.text,
+    backgroundColor: COLORS.surface,
+  },
+  primaryBtn: {
+    minHeight: 44,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accent,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  primaryPressed: {
+    backgroundColor: COLORS.accentPressed,
+  },
+  primaryText: {
+    fontSize: 15,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  errorText: {
+    fontSize: 13,
+    color: COLORS.danger,
+  },
+});

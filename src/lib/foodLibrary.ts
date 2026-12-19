@@ -459,6 +459,39 @@ export const STARTER_FOOD_LIBRARY: readonly StarterFoodItem[] = [
   },
 ];
 
+export const SERVING_MULTIPLIERS = [0.5, 1, 1.5, 2] as const;
+
+export interface ScaledFoodValues {
+  name: string;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+  multiplier: number;
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+/** Scales a starter food's calories and macros by a serving multiplier. */
+export function scaleStarterFood(
+  item: StarterFoodItem,
+  multiplier: number,
+  langCode: LanguageCode
+): ScaledFoodValues {
+  const safeMult = Number.isFinite(multiplier) && multiplier > 0 ? multiplier : 1;
+  const baseName = item.name[langCode];
+  return {
+    name: safeMult === 1 ? baseName : `${baseName} ×${safeMult}`,
+    calories: Math.max(1, Math.round(item.calories * safeMult)),
+    proteinG: round1(item.proteinG * safeMult),
+    carbsG: round1(item.carbsG * safeMult),
+    fatG: round1(item.fatG * safeMult),
+    multiplier: safeMult,
+  };
+}
+
 /** Searches the bilingual starter food library across both languages and tags. */
 export function searchFoodLibrary(
   query: string,

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { estimateAdaptiveTdee } from "../src/lib/adaptiveTdee";
 import {
   parseBackupJson,
   serializeBackupJson,
@@ -7,6 +8,7 @@ import {
   serializeWeightsCsv,
 } from "../src/lib/backup";
 import { buildMonthCalendar, calculateLoggingStreak, resolveDayGoal } from "../src/lib/calendar";
+import { rowsToTrackerState, trackerStateToRows } from "../src/lib/cloudSync";
 import {
   buildTargetMealSignatureSet,
   cloneMealEntries,
@@ -14,7 +16,18 @@ import {
   hasAllCopiedMeals,
 } from "../src/lib/copyMeals";
 import { shiftISODate, shiftMonthKey } from "../src/lib/date";
-import { searchFoodLibrary, STARTER_FOOD_LIBRARY } from "../src/lib/foodLibrary";
+import {
+  estimateExerciseCalories,
+  sanitizeExerciseByDate,
+  sumDayExerciseCalories,
+  validateExerciseInput,
+} from "../src/lib/exercise";
+import {
+  calculateFastingProgress,
+  formatDurationHM,
+  sanitizeFastingState,
+} from "../src/lib/fasting";
+import { scaleStarterFood, searchFoodLibrary, STARTER_FOOD_LIBRARY } from "../src/lib/foodLibrary";
 import { detectInitialLanguage, TRANSLATIONS, translate } from "../src/lib/i18n";
 import { calculateWeeklyInsight } from "../src/lib/insights";
 import {
@@ -23,6 +36,12 @@ import {
   sanitizeOptionalMacros,
   sumDayMacros,
 } from "../src/lib/macros";
+import {
+  buildComboFromEntries,
+  cloneComboToMealEntries,
+  sanitizeSavedMeals,
+  summarizeComboNutrition,
+} from "../src/lib/mealTemplates";
 import { calculateCaloriePlan } from "../src/lib/planner";
 import {
   buildQuickFoodSuggestions,
@@ -39,8 +58,13 @@ import {
 } from "../src/lib/water";
 import {
   buildChartGeometry,
+  calculateGoalProjection,
+  computeMovingAverage,
+  computeTrendWeight,
   filterWeightEntriesByRange,
   getSortedWeightEntries,
+  interpolateMissingWeights,
+  sanitizeTargetWeight,
   summarizeWeightEntries,
   validateWeightEntry,
 } from "../src/lib/weight";
@@ -418,4 +442,240 @@ test("weekly insight aligns 7-day average intake with weight trends across goals
   );
   assert.equal(gainInsight.tone, "positive");
   assert.equal(gainInsight.messageKey, "insightGainOnTrack");
+});
+
+test("exercise tracker estimates kcal, validates inputs, and sanitizes maps", () => {
+  assert.equal(estimateExerciseCalories(7.5, 30, 70), 263);
+  assert.equal(validateExerciseInput("", 30, 200), "errorExerciseNameRequired");
+  assert.equal(validateExerciseInput("Run", 0, 200), "errorExerciseMinutesRange");
+  assert.equal(validateExerciseInput("Run", 30, 5000), "errorExerciseCaloriesRange");
+
+  const sanitized = sanitizeExerciseByDate({
+    "2026-12-19": [
+      { id: "e1", name: "Walk", minutes: 30, caloriesBurned: 130, createdAt: "t1" },
+      { id: "e2", name: "", minutes: 20, caloriesBurned: 100, createdAt: "t2" },
+    ],
+    "bad-date": [{ id: "e3", name: "Run", minutes: 30, caloriesBurned: 250, createdAt: "t3" }],
+  });
+  assert.equal(sanitized["2026-12-19"].length, 1);
+  assert.equal(sumDayExerciseCalories(sanitized["2026-12-19"]), 130);
+});
+
+test("meal combos summarize nutrition, sanitize items, and clone independently", () => {
+  let seq = 0;
+  const combo = buildComboFromEntries(
+    "My Breakfast",
+    [
+      {
+        id: "m1",
+        name: "Oats",
+        calories: 260,
+        category: "Breakfast",
+        createdAt: "old",
+        proteinG: 10,
+        carbsG: 40,
+        fatG: 6,
+      },
+      {
+        id: "m2",
+        name: "Eggs",
+        calories: 155,
+        category: "Breakfast",
+        createdAt: "old",
+        proteinG: 13,
+      },
+    ],
+    () => `c-${++seq}`
+  );
+  assert.ok(combo);
+  if (!combo) throw new Error("Expected combo");
+
+  const summary = summarizeComboNutrition(combo);
+  assert.equal(summary.itemCount, 2);
+  assert.equal(summary.totalCalories, 415);
+  assert.equal(summary.proteinG, 23);
+
+  const sanitized = sanitizeSavedMeals([combo, { id: "bad", name: "Empty", items: [] }]);
+  assert.equal(sanitized.length, 1);
+
+  const cloned = cloneComboToMealEntries(combo, () => `meal-${++seq}`, "2026-12-19T08:00:00Z");
+  assert.equal(cloned.length, 2);
+  assert.equal(cloned[0].id, "meal-2");
+  assert.equal(cloned[0].createdAt, "2026-12-19T08:00:00Z");
+});
+
+test("food library portion scaling multiplies calories and macros cleanly", () => {
+  const rice = STARTER_FOOD_LIBRARY.find((item) => item.id === "white-rice-bowl");
+  assert.ok(rice);
+  if (!rice) throw new Error("Expected rice entry");
+
+  const half = scaleStarterFood(rice, 0.5, "en");
+  assert.equal(half.name, "Steamed white rice ×0.5");
+  assert.equal(half.calories, 130);
+  assert.equal(half.proteinG, 2.5);
+  assert.equal(half.carbsG, 28.5);
+  assert.equal(half.fatG, 0.3);
+
+  const single = scaleStarterFood(rice, 1, "zh-CN");
+  assert.equal(single.name, "白米饭");
+  assert.equal(single.calories, 260);
+});
+
+test("weight moving average, goal projection, and target line geometry work cleanly", () => {
+  assert.equal(sanitizeTargetWeight(65.04), 65);
+  assert.equal(sanitizeTargetWeight(10), null);
+
+  const series = [
+    { date: "2026-12-13", weight: 70.0 },
+    { date: "2026-12-15", weight: 69.6 },
+    { date: "2026-12-19", weight: 68.4 },
+  ];
+  const avg = computeMovingAverage(series, 7);
+  assert.equal(avg.length, 3);
+  assert.equal(avg[0].weight, 70.0);
+  assert.equal(avg[2].weight, 69.3);
+
+  const onTrack = calculateGoalProjection(68.4, 65.0, "loseFast", "2026-12-19");
+  assert.equal(onTrack.status, "onTrack");
+  assert.equal(onTrack.remainingKg, -3.4);
+  assert.equal(onTrack.estimatedDays, 52);
+  assert.ok(onTrack.projectedDate);
+
+  assert.equal(calculateGoalProjection(65.0, 65.0, "loseFast", "2026-12-19").status, "reached");
+  assert.equal(
+    calculateGoalProjection(68.4, 65.0, "gainMild", "2026-12-19").status,
+    "wrongDirection"
+  );
+  assert.equal(calculateGoalProjection(68.4, 65.0, "maintain", "2026-12-19").status, "maintain");
+
+  const geom = buildChartGeometry(series, 360, 200, {
+    movingAverage: avg,
+    targetWeightKg: 65.0,
+  });
+  assert.ok(geom);
+  if (!geom) throw new Error("Expected chart geometry");
+  assert.ok(geom.trendLinePath.startsWith("M "));
+  assert.ok(typeof geom.targetY === "number");
+});
+
+test("linear weight interpolation and EMA trend weight fill skipped days cleanly", () => {
+  const sparse = [
+    { date: "2026-12-10", weight: 70.0 },
+    { date: "2026-12-12", weight: 69.0 },
+  ];
+  const interpolated = interpolateMissingWeights(sparse);
+  assert.deepEqual(interpolated, [
+    { date: "2026-12-10", weight: 70.0 },
+    { date: "2026-12-11", weight: 69.5 },
+    { date: "2026-12-12", weight: 69.0 },
+  ]);
+
+  const trend = computeTrendWeight(sparse);
+  assert.equal(trend.length, 2);
+  assert.equal(trend[0].weight, 70.0);
+  assert.ok(trend[1].weight < 70.0 && trend[1].weight > 69.0);
+});
+
+test("adaptive TDEE blends intake vs trend weight and handles insufficient history", () => {
+  const insufficient = estimateAdaptiveTdee({
+    entriesByDate: {},
+    weightsByDate: {},
+    referenceDate: "2026-12-19",
+    staticTdee: 2500,
+    goalType: "loseFast",
+  });
+  assert.equal(insufficient.status, "insufficient");
+
+  const sample = buildSampleDataset("2026-12-19", "en");
+  const ready = estimateAdaptiveTdee({
+    entriesByDate: sample.entriesByDate,
+    weightsByDate: sample.weightsByDate,
+    referenceDate: "2026-12-19",
+    staticTdee: 2546,
+    goalType: "loseFast",
+    sex: "male",
+  });
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.confidence, "high");
+  assert.ok(ready.adaptiveTdee !== null && ready.adaptiveTdee >= 1500);
+  assert.ok(ready.trendWeightDeltaKg !== null && ready.trendWeightDeltaKg < 0);
+  assert.ok(ready.suggestedGoalKcal !== null && ready.suggestedGoalKcal >= 1500);
+});
+
+test("intermittent fasting tracks elapsed, remaining, and completion cleanly", () => {
+  const clean = sanitizeFastingState({
+    protocol: "bad-proto",
+    startedAt: "not-a-date",
+    completedCount: -2,
+  });
+  assert.equal(clean.protocol, "16:8");
+  assert.equal(clean.startedAt, null);
+  assert.equal(clean.completedCount, 0);
+
+  const startMs = Date.parse("2026-12-19T00:00:00.000Z");
+  const half = calculateFastingProgress(
+    { protocol: "16:8", startedAt: "2026-12-19T00:00:00.000Z", completedCount: 1 },
+    startMs + 8 * 3600 * 1000
+  );
+  assert.equal(half.isActive, true);
+  assert.equal(half.percentRaw, 50);
+  assert.equal(half.reached, false);
+  assert.equal(formatDurationHM(half.elapsedMs), "8h 00m");
+
+  const done = calculateFastingProgress(
+    { protocol: "14:10", startedAt: "2026-12-19T00:00:00.000Z", completedCount: 1 },
+    startMs + 15 * 3600 * 1000
+  );
+  assert.equal(done.reached, true);
+  assert.equal(done.percentBar, 100);
+});
+
+test("weekly insight calorie bank subtracts exercise from net intake", () => {
+  const insight = calculateWeeklyInsight(
+    {
+      "2026-12-19": [{ id: "1", name: "Meal", calories: 2200, category: "Dinner", createdAt: "" }],
+    },
+    {},
+    2000,
+    {},
+    "2026-12-19",
+    "maintain",
+    {
+      "2026-12-19": [{ id: "e1", name: "Run", minutes: 30, caloriesBurned: 300, createdAt: "" }],
+    }
+  );
+  assert.equal(insight.weeklyBudgetKcal, 2000);
+  assert.equal(insight.weeklyNetKcal, 1900);
+  assert.equal(insight.weeklyBalanceKcal, 100);
+  assert.equal(insight.onTargetDays, 1);
+});
+
+test("cloud sync row mapping round-trips all 9 normalized tables cleanly", () => {
+  const sample = buildSampleDataset("2026-12-19", "en");
+  sample.fastingState.startedAt = "2026-12-19T06:00:00.000Z";
+  sample.fastingState.completedCount = 5;
+
+  const bundle = trackerStateToRows("user-abc", sample, "zh-CN");
+  assert.ok(bundle.settings);
+  assert.equal(bundle.settings?.language, "zh-CN");
+  assert.equal(bundle.combos.length, 2);
+  assert.equal(bundle.comboItems.length, 6);
+  assert.ok(bundle.meals.length > 0);
+  assert.ok(bundle.exercises.length > 0);
+  assert.ok(bundle.waterLogs.length > 0);
+
+  const restored = rowsToTrackerState(bundle);
+  assert.equal(restored.hasCloudData, true);
+  assert.equal(restored.language, "zh-CN");
+  assert.equal(restored.state.goal, sample.goal);
+  assert.equal(restored.state.targetWeightKg, 65.0);
+  assert.equal(restored.state.fastingState.completedCount, 5);
+  assert.equal(restored.state.savedMeals.length, 2);
+  assert.equal(restored.state.savedMeals[0].items.length, 3);
+  assert.equal(
+    restored.state.entriesByDate["2026-12-19"].length,
+    sample.entriesByDate["2026-12-19"].length
+  );
+  assert.equal(restored.state.waterMlByDate["2026-12-19"], 1250);
+  assert.equal(restored.state.exerciseByDate["2026-12-19"][0].caloriesBurned, 130);
 });

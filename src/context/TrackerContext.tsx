@@ -10,7 +10,9 @@ import {
   type TranslationKey,
 } from "../lib/i18n";
 import { sanitizeOptionalMacros } from "../lib/macros";
+import { buildComboFromEntries, cloneComboToMealEntries } from "../lib/mealTemplates";
 import { calculateCaloriePlan, type CaloriePlanResult } from "../lib/planner";
+import { calculateFastingProgress } from "../lib/fasting";
 import { isFavoriteMatch, toggleFavoriteFoodList } from "../lib/recents";
 import { buildSampleDataset } from "../lib/sampleData";
 import {
@@ -21,13 +23,16 @@ import {
   saveTrackerState,
 } from "../lib/storage";
 import { clampDailyWater, sanitizeWaterGoal } from "../lib/water";
-import { round1 } from "../lib/weight";
+import { round1, sanitizeTargetWeight } from "../lib/weight";
 import type {
+  ExerciseEntry,
+  FastingProtocol,
   FitnessGoal,
   LanguageCode,
   MacroNutrients,
   MealCategory,
   MealEntry,
+  SavedMealCombo,
   TrackerState,
   UserProfile,
 } from "../types/tracker";
@@ -68,10 +73,20 @@ interface TrackerContextValue {
   ) => void;
   upsertWeight: (date: string, weight: number) => void;
   deleteWeight: (date: string) => void;
+  setTargetWeight: (targetKg: number | null) => void;
+  addExercise: (input: { name: string; minutes: number; caloriesBurned: number; date?: string }) => ExerciseEntry;
+  deleteExercise: (date: string, entryId: string) => void;
+  saveMealCombo: (name: string, entries: ReadonlyArray<MealEntry>) => SavedMealCombo | null;
+  deleteMealCombo: (comboId: string) => void;
+  logMealCombo: (combo: SavedMealCombo, targetDate?: string) => MealEntry[];
   adjustWater: (date: string, deltaMl: number) => void;
   resetWater: (date: string) => void;
   setWaterGoal: (goalMl: number) => void;
+  setFastingProtocol: (protocol: FastingProtocol) => void;
+  startFast: () => void;
+  endFast: () => void;
   applyCaloriePlan: (profile: UserProfile) => CaloriePlanResult;
+  applyAdaptiveGoal: (targetCalories: number) => void;
   setCustomGoal: (goal: number) => void;
   loadSampleData: () => void;
   importBackupState: (nextState: TrackerState) => void;
@@ -333,6 +348,95 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     [persistUpdate]
   );
 
+  const setTargetWeight = useCallback(
+    (targetKg: number | null) => {
+      const sanitized = targetKg === null ? null : sanitizeTargetWeight(targetKg);
+      persistUpdate((prev) => ({
+        ...prev,
+        targetWeightKg: sanitized,
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const addExercise = useCallback(
+    (input: { name: string; minutes: number; caloriesBurned: number; date?: string }) => {
+      const targetDate =
+        input.date && isValidISODate(input.date) ? input.date : selectedDate;
+      const entry: ExerciseEntry = {
+        id: createId("ex"),
+        name: input.name.trim(),
+        minutes: Math.round(input.minutes),
+        caloriesBurned: Math.round(input.caloriesBurned),
+        createdAt: new Date().toISOString(),
+      };
+      persistUpdate((prev) => ({
+        ...prev,
+        exerciseByDate: {
+          ...prev.exerciseByDate,
+          [targetDate]: [...(prev.exerciseByDate[targetDate] ?? []), entry],
+        },
+      }));
+      return entry;
+    },
+    [persistUpdate, selectedDate]
+  );
+
+  const deleteExercise = useCallback(
+    (date: string, entryId: string) => {
+      persistUpdate((prev) => {
+        const list = prev.exerciseByDate[date] ?? [];
+        const remaining = list.filter((item) => item.id !== entryId);
+        const nextMap = { ...prev.exerciseByDate };
+        if (remaining.length === 0) {
+          delete nextMap[date];
+        } else {
+          nextMap[date] = remaining;
+        }
+        return {
+          ...prev,
+          exerciseByDate: nextMap,
+        };
+      });
+    },
+    [persistUpdate]
+  );
+
+  const saveMealCombo = useCallback(
+    (name: string, entries: ReadonlyArray<MealEntry>) => {
+      const combo = buildComboFromEntries(name, entries, () => createId("combo"));
+      if (!combo) return null;
+      persistUpdate((prev) => ({
+        ...prev,
+        savedMeals: [combo, ...prev.savedMeals],
+      }));
+      return combo;
+    },
+    [persistUpdate]
+  );
+
+  const deleteMealCombo = useCallback(
+    (comboId: string) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        savedMeals: prev.savedMeals.filter((item) => item.id !== comboId),
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const logMealCombo = useCallback(
+    (combo: SavedMealCombo, targetDateInput?: string) => {
+      const targetDate =
+        targetDateInput && isValidISODate(targetDateInput) ? targetDateInput : selectedDate;
+      const cloned = cloneComboToMealEntries(combo, () => createId("meal"));
+      if (cloned.length === 0) return [];
+      persistUpdate((prev) => appendMealsToDateState(prev, targetDate, cloned));
+      return cloned;
+    },
+    [persistUpdate, selectedDate]
+  );
+
   const adjustWater = useCallback(
     (date: string, deltaMl: number) => {
       if (!isValidISODate(date)) return;
@@ -380,6 +484,63 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       }));
     },
     [persistUpdate]
+  );
+
+  const setFastingProtocol = useCallback(
+    (protocol: FastingProtocol) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        fastingState: {
+          ...prev.fastingState,
+          protocol,
+        },
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const startFast = useCallback(() => {
+    const startedAt = new Date().toISOString();
+    persistUpdate((prev) => ({
+      ...prev,
+      fastingState: {
+        ...prev.fastingState,
+        startedAt,
+      },
+    }));
+  }, [persistUpdate]);
+
+  const endFast = useCallback(() => {
+    persistUpdate((prev) => {
+      const progress = calculateFastingProgress(prev.fastingState, Date.now());
+      return {
+        ...prev,
+        fastingState: {
+          ...prev.fastingState,
+          startedAt: null,
+          completedCount: progress.reached
+            ? prev.fastingState.completedCount + 1
+            : prev.fastingState.completedCount,
+        },
+      };
+    });
+  }, [persistUpdate]);
+
+  const applyAdaptiveGoal = useCallback(
+    (targetCalories: number) => {
+      const rounded = Math.max(1200, Math.min(10000, Math.round(targetCalories)));
+      const todayISO = getTodayISO();
+      persistUpdate((prev) => ({
+        ...prev,
+        goal: rounded,
+        goalByDate: {
+          ...prev.goalByDate,
+          [selectedDate]: rounded,
+          [todayISO]: rounded,
+        },
+      }));
+    },
+    [persistUpdate, selectedDate]
   );
 
   const applyCaloriePlan = useCallback(
@@ -465,10 +626,20 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       toggleFavoriteFood,
       upsertWeight,
       deleteWeight,
+      setTargetWeight,
+      addExercise,
+      deleteExercise,
+      saveMealCombo,
+      deleteMealCombo,
+      logMealCombo,
       adjustWater,
       resetWater,
       setWaterGoal,
+      setFastingProtocol,
+      startFast,
+      endFast,
       applyCaloriePlan,
+      applyAdaptiveGoal,
       setCustomGoal,
       loadSampleData,
       importBackupState,
@@ -493,10 +664,20 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       toggleFavoriteFood,
       upsertWeight,
       deleteWeight,
+      setTargetWeight,
+      addExercise,
+      deleteExercise,
+      saveMealCombo,
+      deleteMealCombo,
+      logMealCombo,
       adjustWater,
       resetWater,
       setWaterGoal,
+      setFastingProtocol,
+      startFast,
+      endFast,
       applyCaloriePlan,
+      applyAdaptiveGoal,
       setCustomGoal,
       loadSampleData,
       importBackupState,

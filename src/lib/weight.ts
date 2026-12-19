@@ -1,8 +1,10 @@
-import type { WeightEntry, WeightRangeKey } from "../types/tracker";
-import { isValidISODate, parseUtcDayNumber } from "./date";
+import type { FitnessGoal, WeightEntry, WeightRangeKey } from "../types/tracker";
+import { isValidISODate, parseUtcDayNumber, shiftISODate } from "./date";
 import type { TranslationKey } from "./i18n";
+import { GOAL_PLANS } from "./planner";
 
 export const WEIGHT_LIMITS = { min: 30, max: 250 } as const;
+const KCAL_PER_KG = 7700;
 
 const RANGE_DAYS: Record<WeightRangeKey, number | null> = {
   "7d": 7,
@@ -36,6 +38,27 @@ export interface ChartGeometry {
   points: ChartPoint[];
   linePath: string;
   areaPath: string;
+  trendLinePath: string;
+  targetY: number | null;
+}
+
+export interface ChartGeometryOptions {
+  movingAverage?: WeightEntry[];
+  targetWeightKg?: number | null;
+}
+
+export type GoalProjectionStatus =
+  | "unset"
+  | "reached"
+  | "onTrack"
+  | "wrongDirection"
+  | "maintain";
+
+export interface GoalProjection {
+  status: GoalProjectionStatus;
+  remainingKg: number | null;
+  estimatedDays: number | null;
+  projectedDate: string | null;
 }
 
 export function round1(value: number): number {
@@ -119,10 +142,143 @@ export function summarizeWeightEntries(entries: WeightEntry[]): WeightSummary {
   };
 }
 
+export function sanitizeTargetWeight(rawVal: unknown): number | null {
+  if (typeof rawVal !== "number" || !Number.isFinite(rawVal)) return null;
+  const rounded = round1(rawVal);
+  if (rounded < WEIGHT_LIMITS.min || rounded > WEIGHT_LIMITS.max) return null;
+  return rounded;
+}
+
+/**
+ * Fills missing weigh-in days between recorded points using linear interpolation
+ * (mirroring MacroFactor's trend continuity for skipped days).
+ */
+export function interpolateMissingWeights(sortedEntries: WeightEntry[]): WeightEntry[] {
+  if (sortedEntries.length <= 1) {
+    return sortedEntries.slice();
+  }
+
+  const result: WeightEntry[] = [];
+  for (let i = 0; i < sortedEntries.length - 1; i += 1) {
+    const start = sortedEntries[i];
+    const end = sortedEntries[i + 1];
+    result.push({ date: start.date, weight: round1(start.weight) });
+
+    const gapDays = parseUtcDayNumber(end.date) - parseUtcDayNumber(start.date);
+    if (gapDays > 1 && gapDays <= 30) {
+      for (let step = 1; step < gapDays; step += 1) {
+        const fraction = step / gapDays;
+        const interpolated = start.weight + (end.weight - start.weight) * fraction;
+        result.push({
+          date: shiftISODate(start.date, step),
+          weight: round1(interpolated),
+        });
+      }
+    }
+  }
+  const last = sortedEntries[sortedEntries.length - 1];
+  result.push({ date: last.date, weight: round1(last.weight) });
+  return result;
+}
+
+/**
+ * Computes an exponentially smoothed trend weight over the linearly interpolated
+ * daily series so short-term water fluctuations stay filtered out.
+ */
+export function computeTrendWeight(
+  sortedEntries: WeightEntry[],
+  alpha = 0.25
+): WeightEntry[] {
+  const dailySeries = interpolateMissingWeights(sortedEntries);
+  if (dailySeries.length === 0) return [];
+
+  const safeAlpha = Math.max(0.05, Math.min(0.8, alpha));
+  let ema = dailySeries[0].weight;
+  const fullTrend: WeightEntry[] = dailySeries.map((entry, idx) => {
+    if (idx === 0) {
+      ema = entry.weight;
+    } else {
+      ema = ema + safeAlpha * (entry.weight - ema);
+    }
+    return { date: entry.date, weight: round1(ema) };
+  });
+
+  const recordedDates = new Set(sortedEntries.map((entry) => entry.date));
+  return fullTrend.filter((entry) => recordedDates.has(entry.date));
+}
+
+/** Computes a trailing moving-average trend line (default 7-day calendar window). */
+export function computeMovingAverage(
+  sortedEntries: WeightEntry[],
+  windowDays = 7
+): WeightEntry[] {
+  if (sortedEntries.length === 0) return [];
+  const safeWindow = Math.max(2, Math.round(windowDays));
+  const dayNumbers = sortedEntries.map((entry) => parseUtcDayNumber(entry.date));
+
+  return sortedEntries.map((entry, idx) => {
+    const cutoff = dayNumbers[idx] - (safeWindow - 1);
+    let sum = 0;
+    let count = 0;
+    for (let j = idx; j >= 0 && dayNumbers[j] >= cutoff; j -= 1) {
+      sum += sortedEntries[j].weight;
+      count += 1;
+    }
+    return {
+      date: entry.date,
+      weight: round1(sum / count),
+    };
+  });
+}
+
+/** Projects estimated days and target date from planned daily kcal offset (~7700 kcal/kg). */
+export function calculateGoalProjection(
+  currentWeightKg: number | null,
+  targetWeightKg: number | null,
+  goalType: FitnessGoal | "",
+  referenceDate: string
+): GoalProjection {
+  if (currentWeightKg === null || targetWeightKg === null) {
+    return { status: "unset", remainingKg: null, estimatedDays: null, projectedDate: null };
+  }
+
+  const remainingKg = round1(targetWeightKg - currentWeightKg);
+  if (Math.abs(remainingKg) < 0.1) {
+    return { status: "reached", remainingKg: 0, estimatedDays: 0, projectedDate: referenceDate };
+  }
+
+  const dailyOffset = goalType ? GOAL_PLANS[goalType] : 0;
+  if (dailyOffset === 0) {
+    return { status: "maintain", remainingKg, estimatedDays: null, projectedDate: null };
+  }
+
+  const sameDirection =
+    (remainingKg < 0 && dailyOffset < 0) || (remainingKg > 0 && dailyOffset > 0);
+  if (!sameDirection) {
+    return { status: "wrongDirection", remainingKg, estimatedDays: null, projectedDate: null };
+  }
+
+  const estimatedDays = Math.max(
+    1,
+    Math.round((Math.abs(remainingKg) * KCAL_PER_KG) / Math.abs(dailyOffset))
+  );
+  const projectedDate = isValidISODate(referenceDate)
+    ? shiftISODate(referenceDate, estimatedDays)
+    : null;
+
+  return {
+    status: "onTrack",
+    remainingKg,
+    estimatedDays,
+    projectedDate,
+  };
+}
+
 export function buildChartGeometry(
   entries: WeightEntry[],
   width = 360,
-  height = 200
+  height = 200,
+  options?: ChartGeometryOptions
 ): ChartGeometry | null {
   if (entries.length === 0) {
     return null;
@@ -137,6 +293,18 @@ export function buildChartGeometry(
   for (const entry of entries) {
     if (entry.weight < rawMin) rawMin = entry.weight;
     if (entry.weight > rawMax) rawMax = entry.weight;
+  }
+
+  const midpoint = (rawMin + rawMax) / 2;
+  const targetKg = options?.targetWeightKg ?? null;
+  const showTargetLine =
+    typeof targetKg === "number" &&
+    Number.isFinite(targetKg) &&
+    Math.abs(targetKg - midpoint) <= 10;
+
+  if (showTargetLine && targetKg !== null) {
+    if (targetKg < rawMin) rawMin = targetKg;
+    if (targetKg > rawMax) rawMax = targetKg;
   }
 
   let paddedMin: number;
@@ -208,6 +376,29 @@ export function buildChartGeometry(
           .join(" ")} L ${points[points.length - 1].x} ${bottomY} Z`
       : "";
 
+  const movingAvg = options?.movingAverage ?? [];
+  const trendMap = new Map(movingAvg.map((item) => [item.date, item.weight]));
+  const trendPoints = entries
+    .map((entry, idx) => {
+      const avgWeight = trendMap.get(entry.date);
+      if (typeof avgWeight !== "number") return null;
+      return {
+        x: points[idx].x,
+        y: round1(pad.top + plotHeight - ((avgWeight - paddedMin) / ySpan) * plotHeight),
+      };
+    })
+    .filter((pt): pt is { x: number; y: number } => pt !== null);
+
+  const trendLinePath =
+    trendPoints.length >= 2
+      ? trendPoints.map((pt, idx) => `${idx === 0 ? "M" : "L"} ${pt.x} ${pt.y}`).join(" ")
+      : "";
+
+  const targetY =
+    showTargetLine && targetKg !== null
+      ? round1(pad.top + plotHeight - ((targetKg - paddedMin) / ySpan) * plotHeight)
+      : null;
+
   return {
     width,
     height,
@@ -218,5 +409,7 @@ export function buildChartGeometry(
     points,
     linePath,
     areaPath,
+    trendLinePath,
+    targetY,
   };
 }

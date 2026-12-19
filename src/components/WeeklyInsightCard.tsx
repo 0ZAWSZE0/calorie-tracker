@@ -21,7 +21,8 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
         state.goal,
         state.weightsByDate,
         referenceDate,
-        state.plannedGoalType
+        state.plannedGoalType,
+        state.exerciseByDate
       ),
     [
       state.entriesByDate,
@@ -30,6 +31,7 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
       state.weightsByDate,
       referenceDate,
       state.plannedGoalType,
+      state.exerciseByDate,
     ]
   );
 
@@ -100,6 +102,55 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
         <Text style={styles.deltaNote}>{deltaNote}</Text>
       ) : null}
 
+      {insight.loggedMealDays > 0 ? (
+        <View style={styles.budgetBox}>
+          <View style={styles.budgetTopRow}>
+            <Text style={styles.budgetTitle}>{t("weeklyBudgetTitle")}</Text>
+            <Text
+              style={[
+                styles.budgetBadge,
+                insight.weeklyBalanceKcal >= 0 ? styles.budgetUnder : styles.budgetOver,
+              ]}
+            >
+              {insight.weeklyBalanceKcal >= 0
+                ? t("weeklyBudgetUnder", { balance: insight.weeklyBalanceKcal })
+                : t("weeklyBudgetOver", { balance: Math.abs(insight.weeklyBalanceKcal) })}
+            </Text>
+          </View>
+          <View style={styles.budgetTrack}>
+            <View
+              style={[
+                styles.budgetFill,
+                {
+                  width: `${
+                    insight.weeklyBudgetKcal > 0
+                      ? Math.min(
+                          100,
+                          Math.max(
+                            0,
+                            Math.round(
+                              (insight.weeklyNetKcal / insight.weeklyBudgetKcal) * 100
+                            )
+                          )
+                        )
+                      : 0
+                  }%`,
+                  backgroundColor:
+                    insight.weeklyBalanceKcal >= 0 ? COLORS.accent : COLORS.danger,
+                },
+              ]}
+            />
+          </View>
+          <Text style={styles.budgetMeta}>
+            {t("weeklyBudgetRatio", {
+              net: insight.weeklyNetKcal,
+              budget: insight.weeklyBudgetKcal,
+              days: insight.loggedMealDays,
+            })}
+          </Text>
+        </View>
+      ) : null}
+
       <View
         style={[
           styles.callout,
@@ -159,6 +210,52 @@ const styles = StyleSheet.create({
   deltaNote: {
     marginTop: 8,
     fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  budgetBox: {
+    marginTop: 10,
+    padding: 10,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    gap: 6,
+  },
+  budgetTopRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 6,
+  },
+  budgetTitle: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  budgetBadge: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  budgetUnder: {
+    color: COLORS.accent,
+  },
+  budgetOver: {
+    color: COLORS.danger,
+  },
+  budgetTrack: {
+    width: "100%",
+    height: 7,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.trackBg,
+    overflow: "hidden",
+  },
+  budgetFill: {
+    height: "100%",
+    borderRadius: RADII.pill,
+  },
+  budgetMeta: {
+    fontSize: 11,
     fontWeight: "600",
     color: COLORS.muted,
   },

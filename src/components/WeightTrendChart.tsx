@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Pressable, StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import Svg, {
   Circle,
   Defs,
@@ -11,11 +11,14 @@ import Svg, {
   Text as SvgText,
 } from "react-native-svg";
 import { COLORS, RADII } from "../constants/theme";
+import { useTracker } from "../context/TrackerContext";
 import { buildChartGeometry, type ChartPoint } from "../lib/weight";
 import type { WeightEntry } from "../types/tracker";
 
 interface WeightTrendChartProps {
   entries: WeightEntry[];
+  movingAverage?: WeightEntry[];
+  targetWeightKg?: number | null;
   unit: string;
   selectedDate?: string;
   onSelectPoint?: (point: ChartPoint) => void;
@@ -23,17 +26,25 @@ interface WeightTrendChartProps {
 
 export function WeightTrendChart({
   entries,
+  movingAverage,
+  targetWeightKg,
   unit,
   selectedDate,
   onSelectPoint,
 }: WeightTrendChartProps) {
+  const { t } = useTracker();
   const [chartWidth, setChartWidth] = useState(360);
-  const geometry = buildChartGeometry(entries, chartWidth, 200);
+  const geometry = buildChartGeometry(entries, chartWidth, 200, {
+    movingAverage,
+    targetWeightKg,
+  });
   if (!geometry) {
     return null;
   }
 
   const xEnd = geometry.width - geometry.pad.right;
+  const hasTrendLine = geometry.trendLinePath.length > 0;
+  const hasTargetLine = geometry.targetY !== null;
 
   return (
     <View style={styles.container}>
@@ -97,12 +108,36 @@ export function WeightTrendChart({
           <Path d={geometry.areaPath} fill="url(#weightAreaGrad)" />
         ) : null}
 
+        {geometry.targetY !== null ? (
+          <Line
+            x1={geometry.pad.left}
+            y1={geometry.targetY}
+            x2={xEnd}
+            y2={geometry.targetY}
+            stroke={COLORS.warning}
+            strokeWidth={1.5}
+            strokeDasharray="5 4"
+          />
+        ) : null}
+
         {geometry.points.length >= 2 ? (
           <Path
             d={geometry.linePath}
             fill="none"
             stroke={COLORS.accent}
             strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+
+        {hasTrendLine ? (
+          <Path
+            d={geometry.trendLinePath}
+            fill="none"
+            stroke="#2563EB"
+            strokeWidth={2}
+            strokeOpacity={0.85}
             strokeLinecap="round"
             strokeLinejoin="round"
           />
@@ -155,6 +190,29 @@ export function WeightTrendChart({
             ))
           : null}
       </View>
+
+      {hasTrendLine || hasTargetLine ? (
+        <View style={styles.legendRow}>
+          <View style={styles.legendItem}>
+            <View style={[styles.legendSwatch, { backgroundColor: COLORS.accent }]} />
+            <Text style={styles.legendText}>{t("chartLegendDaily")}</Text>
+          </View>
+          {hasTrendLine ? (
+            <View style={styles.legendItem}>
+              <View style={[styles.legendSwatch, { backgroundColor: "#2563EB" }]} />
+              <Text style={styles.legendText}>{t("chartLegendTrend")}</Text>
+            </View>
+          ) : null}
+          {hasTargetLine && typeof targetWeightKg === "number" ? (
+            <View style={styles.legendItem}>
+              <View style={[styles.legendDash, { borderColor: COLORS.warning }]} />
+              <Text style={styles.legendText}>
+                {t("chartLegendTarget")} ({targetWeightKg.toFixed(1)} {unit})
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -167,7 +225,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.md,
     paddingHorizontal: 6,
     paddingTop: 6,
-    paddingBottom: 2,
+    paddingBottom: 6,
   },
   chartBox: {
     position: "relative",
@@ -180,5 +238,34 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: 16,
     backgroundColor: "transparent",
+  },
+  legendRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 14,
+    paddingTop: 4,
+    paddingBottom: 2,
+  },
+  legendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  legendSwatch: {
+    width: 12,
+    height: 3,
+    borderRadius: 2,
+  },
+  legendDash: {
+    width: 12,
+    height: 0,
+    borderTopWidth: 2,
+    borderStyle: "dashed",
+  },
+  legendText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
   },
 });

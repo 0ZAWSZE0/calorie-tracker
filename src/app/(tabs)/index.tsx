@@ -1,41 +1,44 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
-import {
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from "react-native";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { AddMealModal, type AddMealPrefill } from "../../components/AddMealModal";
 import { AppCard } from "../../components/AppCard";
+import { CalorieRing } from "../../components/CalorieRing";
 import { CopyYesterdayModal } from "../../components/CopyYesterdayModal";
 import { DateBar } from "../../components/DateBar";
+import { ExerciseCard } from "../../components/ExerciseCard";
+import { FastingCard } from "../../components/FastingCard";
 import { FoodLibraryModal } from "../../components/FoodLibraryModal";
+import { MealCombosModal } from "../../components/MealCombosModal";
 import { MealEditorModal } from "../../components/MealEditorModal";
-import { QuickFoodChips } from "../../components/QuickFoodChips";
+import { SheetModal } from "../../components/SheetModal";
 import { WaterTrackerCard } from "../../components/WaterTrackerCard";
-import { WeeklyInsightCard } from "../../components/WeeklyInsightCard";
-import { CATEGORY_COLORS, COLORS, MACRO_COLORS, RADII } from "../../constants/theme";
+import {
+  CATEGORY_COLORS,
+  COLORS,
+  MACRO_COLORS,
+  RADII,
+  WATER_COLORS,
+} from "../../constants/theme";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
 import { sumDayCalories } from "../../lib/calendar";
 import { confirmAction } from "../../lib/confirm";
-import { getPreviousDayMealsSummary, hasAllCopiedMeals } from "../../lib/copyMeals";
-import type { StarterFoodItem } from "../../lib/foodLibrary";
-import type { TranslationKey } from "../../lib/i18n";
-import {
-  calculateMacroTargets,
-  hasMacroValues,
-  parseMacroInputs,
-  sumDayMacros,
-} from "../../lib/macros";
+import { getPreviousDayMealsSummary } from "../../lib/copyMeals";
+import { sumDayExerciseCalories } from "../../lib/exercise";
+import { calculateFastingProgress, formatDurationHM } from "../../lib/fasting";
+import { scaleStarterFood, type StarterFoodItem } from "../../lib/foodLibrary";
+import { calculateMacroTargets, hasMacroValues, sumDayMacros } from "../../lib/macros";
 import { buildQuickFoodSuggestions } from "../../lib/recents";
+import { getWaterSummary, WATER_STEP_ML } from "../../lib/water";
 import {
   MEAL_CATEGORIES,
+  type MacroNutrients,
   type MealCategory,
   type MealEntry,
-  type QuickFoodSuggestion,
+  type SavedMealCombo,
 } from "../../types/tracker";
+
+type HabitSheetKey = "water" | "exercise" | "fasting" | null;
 
 export default function TodayScreen() {
   const {
@@ -47,31 +50,39 @@ export default function TodayScreen() {
     isFavoriteFood,
     addMeal,
     copyMeals,
+    logMealCombo,
     updateMeal,
     deleteMeal,
     clearDay,
+    adjustWater,
     toggleFavoriteFood,
     clearAllData,
     t,
   } = useTracker();
 
-  const [foodName, setFoodName] = useState("");
-  const [foodCalories, setFoodCalories] = useState("");
-  const [foodCategory, setFoodCategory] = useState<MealCategory>("Breakfast");
-  const [proteinInput, setProteinInput] = useState("");
-  const [carbsInput, setCarbsInput] = useState("");
-  const [fatInput, setFatInput] = useState("");
-  const [showMacroFields, setShowMacroFields] = useState(false);
-  const [formErrorKey, setFormErrorKey] = useState<TranslationKey | "">("");
   const [actionStatusText, setActionStatusText] = useState("");
   const [editingEntry, setEditingEntry] = useState<MealEntry | null>(null);
+  const [showAddMeal, setShowAddMeal] = useState(false);
+  const [addMealCategory, setAddMealCategory] = useState<MealCategory>("Breakfast");
+  const [addMealPrefill, setAddMealPrefill] = useState<AddMealPrefill | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [showFoodLibrary, setShowFoodLibrary] = useState(false);
+  const [showCombosModal, setShowCombosModal] = useState(false);
+  const [activeHabit, setActiveHabit] = useState<HabitSheetKey>(null);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const isFastingActive = Boolean(state.fastingState.startedAt);
 
   useEffect(() => {
     setActionStatusText("");
-    setFormErrorKey("");
   }, [selectedDate]);
+
+  useEffect(() => {
+    if (!isFastingActive) return;
+    setNowMs(Date.now());
+    const id = setInterval(() => setNowMs(Date.now()), 30000);
+    return () => clearInterval(id);
+  }, [isFastingActive]);
 
   const entries = useMemo(
     () => state.entriesByDate[selectedDate] ?? [],
@@ -79,16 +90,46 @@ export default function TodayScreen() {
   );
 
   const consumed = useMemo(() => sumDayCalories(entries), [entries]);
+  const exerciseEntries = useMemo(
+    () => state.exerciseByDate[selectedDate] ?? [],
+    [state.exerciseByDate, selectedDate]
+  );
+  const burned = useMemo(() => sumDayExerciseCalories(exerciseEntries), [exerciseEntries]);
+  const netCalories = consumed - burned;
   const dayMacros = useMemo(() => sumDayMacros(entries), [entries]);
   const dayGoal = getGoalForDate(selectedDate);
   const macroTargets = useMemo(
     () => calculateMacroTargets(dayGoal, state.profile?.weightKg, state.profile?.goal),
     [dayGoal, state.profile?.weightKg, state.profile?.goal]
   );
-  const diff = dayGoal - consumed;
+  const effectiveBudget = dayGoal + burned;
+  const diff = effectiveBudget - consumed;
   const isOver = diff < 0;
-  const rawPercent = dayGoal > 0 ? Math.round((consumed / dayGoal) * 100) : 0;
-  const barPercent = Math.min(rawPercent, 100);
+  const rawPercent =
+    effectiveBudget > 0 ? Math.max(0, Math.round((consumed / effectiveBudget) * 100)) : 0;
+
+  const waterSummary = useMemo(
+    () => getWaterSummary(state.waterMlByDate[selectedDate] ?? 0, state.waterGoalMl),
+    [state.waterMlByDate, selectedDate, state.waterGoalMl]
+  );
+
+  const fastingProgress = useMemo(
+    () => calculateFastingProgress(state.fastingState, nowMs),
+    [state.fastingState, nowMs]
+  );
+
+  const groupedEntries = useMemo(() => {
+    const groups: Record<MealCategory, MealEntry[]> = {
+      Breakfast: [],
+      Lunch: [],
+      Dinner: [],
+      Snack: [],
+    };
+    for (const item of entries) {
+      groups[item.category].push(item);
+    }
+    return groups;
+  }, [entries]);
 
   const categoryTotals = useMemo(() => {
     const totals: Record<MealCategory, number> = {
@@ -113,89 +154,67 @@ export default function TodayScreen() {
     [state.entriesByDate, selectedDate]
   );
 
-  const handleAddMeal = () => {
-    const trimmedName = foodName.trim();
-    const parsedCalories = Number.parseInt(foodCalories.trim(), 10);
-
-    if (!trimmedName) {
-      setFormErrorKey("errorFoodNameRequired");
-      return;
-    }
-    if (!Number.isInteger(parsedCalories) || parsedCalories < 1 || parsedCalories > 5000) {
-      setFormErrorKey("errorCaloriesRange");
-      return;
-    }
-
-    const macroResult = parseMacroInputs(proteinInput, carbsInput, fatInput);
-    if (macroResult.errorKey) {
-      setFormErrorKey(macroResult.errorKey);
-      return;
-    }
-
-    setFormErrorKey("");
-    setActionStatusText("");
-    addMeal({
-      name: trimmedName,
-      calories: parsedCalories,
-      category: foodCategory,
-      date: selectedDate,
-      ...macroResult.macros,
-    });
-    setFoodName("");
-    setFoodCalories("");
-    setProteinInput("");
-    setCarbsInput("");
-    setFatInput("");
+  const openAddMealSheet = (category?: MealCategory) => {
+    const defaultCat =
+      category ??
+      MEAL_CATEGORIES.find((cat) => groupedEntries[cat].length === 0) ??
+      "Breakfast";
+    setAddMealPrefill(null);
+    setAddMealCategory(defaultCat);
+    setShowAddMeal(true);
   };
 
-  const handleQuickAdd = (suggestion: QuickFoodSuggestion) => {
-    setFormErrorKey("");
+  const handleAddMealFromSheet = (
+    payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
+  ) => {
     addMeal({
-      name: suggestion.name,
-      calories: suggestion.calories,
-      category: suggestion.category,
+      ...payload,
       date: selectedDate,
-      proteinG: suggestion.proteinG,
-      carbsG: suggestion.carbsG,
-      fatG: suggestion.fatG,
     });
     setActionStatusText(
       t("quickAddAddedStatus", {
-        name: suggestion.name,
-        calories: suggestion.calories,
+        name: payload.name,
+        calories: payload.calories,
       })
     );
   };
 
-  const handleSelectLibraryFood = (item: StarterFoodItem) => {
-    const name = item.name[language];
-    setFoodName(name);
-    setFoodCalories(String(item.calories));
-    setFoodCategory(item.category);
-    setProteinInput(String(item.proteinG));
-    setCarbsInput(String(item.carbsG));
-    setFatInput(String(item.fatG));
-    setShowMacroFields(true);
-    setFormErrorKey("");
+  const handleSelectLibraryFood = (item: StarterFoodItem, multiplier: number) => {
+    const scaled = scaleStarterFood(item, multiplier, language);
+    setAddMealCategory(item.category);
+    setAddMealPrefill({
+      name: scaled.name,
+      calories: scaled.calories,
+      category: item.category,
+      proteinG: scaled.proteinG,
+      carbsG: scaled.carbsG,
+      fatG: scaled.fatG,
+    });
+    setShowAddMeal(true);
+  };
+
+  const handleQuickAddLibraryFood = (item: StarterFoodItem, multiplier: number) => {
+    const scaled = scaleStarterFood(item, multiplier, language);
+    addMeal({
+      name: scaled.name,
+      calories: scaled.calories,
+      category: item.category,
+      date: selectedDate,
+      proteinG: scaled.proteinG,
+      carbsG: scaled.carbsG,
+      fatG: scaled.fatG,
+    });
     setActionStatusText(
-      t("foodLibraryFilledStatus", { name, calories: item.calories })
+      t("quickAddAddedStatus", { name: scaled.name, calories: scaled.calories })
     );
   };
 
-  const handleQuickAddLibraryFood = (item: StarterFoodItem) => {
-    const name = item.name[language];
-    setFormErrorKey("");
-    addMeal({
-      name,
-      calories: item.calories,
-      category: item.category,
-      date: selectedDate,
-      proteinG: item.proteinG,
-      carbsG: item.carbsG,
-      fatG: item.fatG,
-    });
+  const handleLogCombo = (combo: SavedMealCombo) => {
+    const added = logMealCombo(combo, selectedDate);
+    if (added.length === 0) return;
+    const totalCalories = sumDayCalories(added);
     setActionStatusText(
-      t("quickAddAddedStatus", { name, calories: item.calories })
+      t("combosLoggedStatus", { name: combo.name, calories: totalCalories })
     );
   };
 
@@ -204,7 +223,6 @@ export default function TodayScreen() {
     if (copied.length === 0) return;
 
     const totalCalories = sumDayCalories(copied);
-    setFormErrorKey("");
     setActionStatusText(
       copied.length === 1
         ? t("copyMealsSuccessOne", {
@@ -219,22 +237,6 @@ export default function TodayScreen() {
     );
   };
 
-  const handleCopyAllYesterday = async () => {
-    if (yesterdaySummary.count === 0) return;
-
-    if (hasAllCopiedMeals(yesterdaySummary.entries, entries)) {
-      const confirmed = await confirmAction(
-        t("confirmCopyDuplicateTitle"),
-        t("confirmCopyDuplicateBody", { date: yesterdaySummary.sourceDate }),
-        t("copyAllButton"),
-        t("cancelButton")
-      );
-      if (!confirmed) return;
-    }
-
-    handleCopyMeals(yesterdaySummary.entries);
-  };
-
   const handleClearDay = async () => {
     const confirmed = await confirmAction(
       t("clearDayButton"),
@@ -246,6 +248,17 @@ export default function TodayScreen() {
       clearDay(selectedDate);
     }
   };
+
+  const waterColor = waterSummary.reached ? COLORS.accent : WATER_COLORS.primary;
+  const fastingColor = fastingProgress.reached ? COLORS.accent : "#7C3AED";
+  const habitSheetTitle =
+    activeHabit === "water"
+      ? t("waterHeading")
+      : activeHabit === "exercise"
+        ? t("exerciseHeading")
+        : activeHabit === "fasting"
+          ? t("fastingHeading")
+          : "";
 
   return (
     <View style={styles.screen}>
@@ -262,267 +275,280 @@ export default function TodayScreen() {
       >
         <View style={styles.inner}>
           {state.isSampleData ? (
-          <View style={styles.sampleBanner}>
-            <Text style={styles.sampleBannerText}>{t("sampleBannerText")}</Text>
-            <Pressable
-              onPress={clearAllData}
-              style={({ pressed }) => [styles.sampleClearBtn, pressed && styles.sampleClearPressed]}
-            >
-              <Text style={styles.sampleClearText}>{t("clearSampleButton")}</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        <AppCard>
-          <View style={styles.statsRow}>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>{t("consumedLabel")}</Text>
-              <Text style={styles.statValue}>
-                {consumed} {t("unitKcal")}
+            <View style={styles.sampleBanner}>
+              <Text style={styles.sampleBannerText} numberOfLines={1}>
+                {t("sampleBannerText")}
               </Text>
+              <Pressable
+                accessibilityRole="button"
+                onPress={clearAllData}
+                style={({ pressed }) => [
+                  styles.sampleClearBtn,
+                  pressed && styles.sampleClearPressed,
+                ]}
+              >
+                <Text style={styles.sampleClearText}>{t("clearSampleButton")}</Text>
+              </Pressable>
             </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>{t("dailyGoalLabel")}</Text>
-              <Text style={styles.statValue}>
-                {dayGoal} {t("unitKcal")}
-              </Text>
-              {state.plannedGoalType ? (
-                <View style={styles.goalBadge}>
-                  <Text style={styles.goalBadgeText} numberOfLines={1}>
-                    {t(GOAL_NAME_KEY_MAP[state.plannedGoalType])}
+          ) : null}
+
+          <AppCard style={styles.heroCard}>
+            <View style={styles.ringHeroRow}>
+              <CalorieRing
+                remainingKcal={diff}
+                percentRaw={rawPercent}
+                isOver={isOver}
+                label={t(isOver ? "ringOverLabel" : "ringRemainingLabel")}
+                unit={t("unitKcal")}
+              />
+
+              <View style={styles.ringBreakdownCol}>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>{t("dailyGoalLabel")}</Text>
+                  <Text style={styles.breakdownValue}>
+                    {dayGoal} {t("unitKcal")}
                   </Text>
                 </View>
-              ) : null}
-            </View>
-            <View style={styles.statTile}>
-              <Text style={styles.statLabel}>
-                {t(isOver ? "overGoalLabel" : "remainingLabel")}
-              </Text>
-              <Text style={[styles.statValue, isOver && styles.overText]}>
-                {Math.abs(diff)} {t("unitKcal")}
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.progressTrack}>
-            <View
-              style={[
-                styles.progressFill,
-                {
-                  width: `${barPercent}%`,
-                  backgroundColor: isOver
-                    ? COLORS.danger
-                    : rawPercent >= 85
-                      ? COLORS.warning
-                      : COLORS.accent,
-                },
-              ]}
-            />
-          </View>
-          <Text style={styles.progressNote}>
-            {isOver
-              ? t("progressOverGoal", { percent: rawPercent, over: Math.abs(diff) })
-              : t("progressWithinGoal", { percent: rawPercent })}
-          </Text>
-
-          {dayMacros.hasAnyMacros ? (
-            <View style={styles.macroSummaryRow}>
-              {(
-                [
-                  {
-                    key: "protein",
-                    labelKey: "macroProteinShort" as const,
-                    current: dayMacros.proteinG,
-                    target: macroTargets.proteinG,
-                    color: MACRO_COLORS.protein.bar,
-                  },
-                  {
-                    key: "carbs",
-                    labelKey: "macroCarbsShort" as const,
-                    current: dayMacros.carbsG,
-                    target: macroTargets.carbsG,
-                    color: MACRO_COLORS.carbs.bar,
-                  },
-                  {
-                    key: "fat",
-                    labelKey: "macroFatShort" as const,
-                    current: dayMacros.fatG,
-                    target: macroTargets.fatG,
-                    color: MACRO_COLORS.fat.bar,
-                  },
-                ] as const
-              ).map((item) => {
-                const pct =
-                  item.target > 0 ? Math.min(100, Math.round((item.current / item.target) * 100)) : 0;
-                return (
-                  <View key={item.key} style={styles.macroSummaryTile}>
-                    <Text style={styles.macroSummaryLabel}>{t(item.labelKey)}</Text>
-                    <Text style={styles.macroSummaryValue} numberOfLines={1}>
-                      {t("macroTargetRatio", { current: item.current, target: item.target })}
+                {state.plannedGoalType ? (
+                  <View style={styles.goalBadge}>
+                    <Text style={styles.goalBadgeText} numberOfLines={1}>
+                      {t(GOAL_NAME_KEY_MAP[state.plannedGoalType])}
                     </Text>
-                    <View style={styles.macroBarTrack}>
-                      <View
-                        style={[
-                          styles.macroBarFill,
-                          { width: `${pct}%`, backgroundColor: item.color },
-                        ]}
-                      />
-                    </View>
                   </View>
-                );
-              })}
+                ) : null}
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>{t("foodLabelShort")}</Text>
+                  <Text style={styles.breakdownValue}>
+                    {consumed} {t("unitKcal")}
+                  </Text>
+                </View>
+                <View style={styles.breakdownRow}>
+                  <Text style={styles.breakdownLabel}>{t("exerciseLabelShort")}</Text>
+                  <Text style={[styles.breakdownValue, styles.burnedAccentText]}>
+                    -{burned} {t("unitKcal")}
+                  </Text>
+                </View>
+                <View style={[styles.breakdownRow, styles.breakdownDivider]}>
+                  <Text style={styles.breakdownLabelStrong}>{t("netLabelShort")}</Text>
+                  <Text style={styles.breakdownValueStrong}>
+                    {netCalories} {t("unitKcal")}
+                  </Text>
+                </View>
+              </View>
             </View>
-          ) : null}
-        </AppCard>
 
-        <AppCard>
-          <View style={styles.cardHeaderRow}>
-            <Text style={styles.cardHeadingNoMargin}>{t("logMealHeading")}</Text>
-            <Pressable
-              onPress={() => setShowFoodLibrary(true)}
-              accessibilityRole="button"
-              style={({ pressed }) => [styles.libraryBtn, pressed && styles.libraryBtnPressed]}
-            >
-              <Ionicons name="book-outline" size={14} color={COLORS.accent} />
-              <Text style={styles.libraryBtnText}>{t("foodLibraryButton")}</Text>
-            </Pressable>
-          </View>
-          <View style={styles.field}>
-            <Text style={styles.label}>{t("foodNameLabel")}</Text>
-            <TextInput
-              value={foodName}
-              onChangeText={(val) => {
-                setFoodName(val);
-                if (formErrorKey) setFormErrorKey("");
-              }}
-              placeholder={t("foodNamePlaceholder")}
-              placeholderTextColor={COLORS.muted}
-              maxLength={80}
-              style={styles.input}
-            />
-          </View>
+            {dayMacros.hasAnyMacros ? (
+              <View style={styles.macroSummaryRow}>
+                {(
+                  [
+                    {
+                      key: "protein",
+                      labelKey: "macroProteinShort" as const,
+                      current: dayMacros.proteinG,
+                      target: macroTargets.proteinG,
+                      color: MACRO_COLORS.protein.bar,
+                    },
+                    {
+                      key: "carbs",
+                      labelKey: "macroCarbsShort" as const,
+                      current: dayMacros.carbsG,
+                      target: macroTargets.carbsG,
+                      color: MACRO_COLORS.carbs.bar,
+                    },
+                    {
+                      key: "fat",
+                      labelKey: "macroFatShort" as const,
+                      current: dayMacros.fatG,
+                      target: macroTargets.fatG,
+                      color: MACRO_COLORS.fat.bar,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const pct =
+                    item.target > 0
+                      ? Math.min(100, Math.round((item.current / item.target) * 100))
+                      : 0;
+                  return (
+                    <View key={item.key} style={styles.macroSummaryTile}>
+                      <Text style={styles.macroSummaryLabel}>{t(item.labelKey)}</Text>
+                      <Text style={styles.macroSummaryValue} numberOfLines={1}>
+                        {t("macroTargetRatio", { current: item.current, target: item.target })}
+                      </Text>
+                      <View style={styles.macroBarTrack}>
+                        <View
+                          style={[
+                            styles.macroBarFill,
+                            { width: `${pct}%`, backgroundColor: item.color },
+                          ]}
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
+          </AppCard>
 
-          <View style={styles.twoColRow}>
-            <View style={[styles.field, styles.flex1]}>
-              <Text style={styles.label}>{t("caloriesLabel")}</Text>
-              <TextInput
-                value={foodCalories}
-                onChangeText={(val) => {
-                  setFoodCalories(val);
-                  if (formErrorKey) setFormErrorKey("");
-                }}
-                keyboardType="number-pad"
-                placeholder={t("caloriesPlaceholder")}
-                placeholderTextColor={COLORS.muted}
-                style={styles.input}
-              />
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <Text style={styles.label}>{t("mealCategoryLabel")}</Text>
-            <View style={styles.categorySelectorRow}>
-              {MEAL_CATEGORIES.map((cat) => {
-                const selected = cat === foodCategory;
-                const catColors = CATEGORY_COLORS[cat];
-                return (
-                  <Pressable
-                    key={cat}
-                    onPress={() => setFoodCategory(cat)}
-                    accessibilityRole="button"
+          <View style={styles.habitStrip}>
+            <View style={styles.habitTileWrap}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("todayHabitWater")}
+                onPress={() => setActiveHabit("water")}
+                style={({ pressed }) => [styles.habitTileMain, pressed && styles.habitPressed]}
+              >
+                <View style={styles.habitLabelRow}>
+                  <Ionicons
+                    name={waterSummary.reached ? "water" : "water-outline"}
+                    size={15}
+                    color={waterColor}
+                  />
+                  <Text style={styles.habitLabel} numberOfLines={1}>
+                    {t("todayHabitWater")}
+                  </Text>
+                </View>
+                <Text style={[styles.habitValue, { color: waterColor }]} numberOfLines={1}>
+                  {waterSummary.currentMl}/{waterSummary.goalMl}
+                </Text>
+                <View style={styles.habitTrack}>
+                  <View
                     style={[
-                      styles.categoryPill,
-                      selected && {
-                        backgroundColor: catColors.bg,
-                        borderColor: catColors.text,
+                      styles.habitFill,
+                      { width: `${waterSummary.percentBar}%`, backgroundColor: waterColor },
+                    ]}
+                  />
+                </View>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("waterPlus250")}
+                onPress={() => adjustWater(selectedDate, WATER_STEP_ML)}
+                style={({ pressed }) => [styles.waterQuickBtn, pressed && styles.waterQuickPressed]}
+              >
+                <Text style={styles.waterQuickText}>+250</Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("todayHabitExercise")}
+              onPress={() => setActiveHabit("exercise")}
+              style={({ pressed }) => [styles.habitTile, pressed && styles.habitPressed]}
+            >
+              <View style={styles.habitLabelRow}>
+                <Ionicons name="flame-outline" size={15} color={COLORS.warning} />
+                <Text style={styles.habitLabel} numberOfLines={1}>
+                  {t("todayHabitExercise")}
+                </Text>
+              </View>
+              <Text
+                style={[styles.habitValue, burned > 0 && { color: COLORS.warning }]}
+                numberOfLines={1}
+              >
+                {burned > 0 ? `-${burned}` : "0"} {t("unitKcal")}
+              </Text>
+              <Text style={styles.habitSub} numberOfLines={1}>
+                {exerciseEntries.length > 0
+                  ? t("todayExerciseCount", { count: exerciseEntries.length })
+                  : t("todayNoMealsInCategory")}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={t("todayHabitFasting")}
+              onPress={() => setActiveHabit("fasting")}
+              style={({ pressed }) => [styles.habitTile, pressed && styles.habitPressed]}
+            >
+              <View style={styles.habitLabelRow}>
+                <Ionicons name="timer-outline" size={15} color={fastingColor} />
+                <Text style={styles.habitLabel} numberOfLines={1}>
+                  {t("todayHabitFasting")}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.habitValue,
+                  fastingProgress.isActive && { color: fastingColor },
+                ]}
+                numberOfLines={1}
+              >
+                {fastingProgress.isActive
+                  ? formatDurationHM(fastingProgress.elapsedMs)
+                  : t("todayFastingReady")}
+              </Text>
+              {fastingProgress.isActive ? (
+                <View style={styles.habitTrack}>
+                  <View
+                    style={[
+                      styles.habitFill,
+                      {
+                        width: `${fastingProgress.percentBar}%`,
+                        backgroundColor: fastingColor,
                       },
                     ]}
-                  >
-                    <Text
-                      style={[
-                        styles.categoryPillText,
-                        selected && { color: catColors.text, fontWeight: "700" },
-                      ]}
-                    >
-                      {getCategoryLabel(cat)}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.macroToggleRow}>
-            <Pressable
-              onPress={() => setShowMacroFields((prev) => !prev)}
-              accessibilityRole="button"
-              style={({ pressed }) => [
-                styles.macroToggleBtn,
-                pressed && styles.macroTogglePressed,
-              ]}
-            >
-              <Text style={styles.macroToggleText}>
-                {t(showMacroFields ? "macrosToggleHide" : "macrosToggleShow")}
-              </Text>
+                  />
+                </View>
+              ) : (
+                <Text style={styles.habitSub} numberOfLines={1}>
+                  {state.fastingState.protocol}
+                </Text>
+              )}
             </Pressable>
           </View>
 
-          {showMacroFields ? (
-            <View style={styles.macroInputsRow}>
-              <View style={[styles.field, styles.flex1]}>
-                <Text style={styles.macroInputLabel}>{t("macroProteinLabel")}</Text>
-                <TextInput
-                  value={proteinInput}
-                  onChangeText={(val) => {
-                    setProteinInput(val);
-                    if (formErrorKey) setFormErrorKey("");
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={COLORS.muted}
-                  style={styles.macroInput}
-                />
-              </View>
-              <View style={[styles.field, styles.flex1]}>
-                <Text style={styles.macroInputLabel}>{t("macroCarbsLabel")}</Text>
-                <TextInput
-                  value={carbsInput}
-                  onChangeText={(val) => {
-                    setCarbsInput(val);
-                    if (formErrorKey) setFormErrorKey("");
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={COLORS.muted}
-                  style={styles.macroInput}
-                />
-              </View>
-              <View style={[styles.field, styles.flex1]}>
-                <Text style={styles.macroInputLabel}>{t("macroFatLabel")}</Text>
-                <TextInput
-                  value={fatInput}
-                  onChangeText={(val) => {
-                    setFatInput(val);
-                    if (formErrorKey) setFormErrorKey("");
-                  }}
-                  keyboardType="decimal-pad"
-                  placeholder="0"
-                  placeholderTextColor={COLORS.muted}
-                  style={styles.macroInput}
-                />
-              </View>
-            </View>
-          ) : null}
+          <View style={styles.actionRow}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => openAddMealSheet()}
+              style={({ pressed }) => [
+                styles.actionTile,
+                styles.actionTilePrimary,
+                pressed && styles.primaryBtnPressed,
+              ]}
+            >
+              <Ionicons name="add-circle" size={19} color="#FFFFFF" />
+              <Text style={styles.actionPrimaryText} numberOfLines={1}>
+                {t("todayLogMealButton")}
+              </Text>
+            </Pressable>
 
-          <Pressable
-            onPress={handleAddMeal}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.primaryBtn, pressed && styles.primaryBtnPressed]}
-          >
-            <Text style={styles.primaryBtnText}>{t("addEntryButton")}</Text>
-          </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowFoodLibrary(true)}
+              style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
+            >
+              <Ionicons name="book-outline" size={18} color={COLORS.accent} />
+              <Text style={styles.actionSecondaryText} numberOfLines={1}>
+                {t("foodLibraryButton")}
+              </Text>
+            </Pressable>
 
-          {formErrorKey ? <Text style={styles.errorText}>{t(formErrorKey)}</Text> : null}
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setShowCombosModal(true)}
+              style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
+            >
+              <Ionicons name="layers-outline" size={18} color={COLORS.infoText} />
+              <Text style={styles.actionSecondaryText} numberOfLines={1}>
+                {t("combosButton")}
+              </Text>
+            </Pressable>
+
+            {yesterdaySummary.count > 0 ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("copyYesterdayTitle")}
+                onPress={() => setShowCopyModal(true)}
+                style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
+              >
+                <Ionicons name="copy-outline" size={18} color={COLORS.muted} />
+                <Text style={styles.actionSecondaryText} numberOfLines={1}>
+                  {t("todayCopyYesterdayShort")}
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
 
           {actionStatusText ? (
             <View style={styles.quickToast}>
@@ -530,181 +556,163 @@ export default function TodayScreen() {
             </View>
           ) : null}
 
-          <QuickFoodChips suggestions={quickSuggestions} onQuickAdd={handleQuickAdd} />
-
-          {yesterdaySummary.count > 0 ? (
-            <View style={styles.yesterdayWrap}>
-              <View style={styles.yesterdayBox}>
-                <Pressable
-                  onPress={() => setShowCopyModal(true)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.yesterdayInfoBtn,
-                    pressed && styles.yesterdayInfoPressed,
-                  ]}
-                >
-                  <Ionicons name="copy-outline" size={18} color={COLORS.accent} />
-                  <View style={styles.yesterdayTextCol}>
-                    <Text style={styles.yesterdayTitle}>{t("copyYesterdayTitle")}</Text>
-                    <Text style={styles.yesterdayMeta} numberOfLines={1}>
-                      {t(
-                        yesterdaySummary.count === 1
-                          ? "copyYesterdaySummaryOne"
-                          : "copyYesterdaySummaryMany",
-                        {
-                          date: yesterdaySummary.sourceDate,
-                          count: yesterdaySummary.count,
-                          calories: yesterdaySummary.totalCalories,
-                        }
-                      )}
-                    </Text>
-                    <Text style={styles.yesterdayHint}>{t("copyYesterdayPickHint")}</Text>
-                  </View>
-                </Pressable>
-                <Pressable
-                  onPress={() => void handleCopyAllYesterday()}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.copyAllBtn,
-                    pressed && styles.copyAllBtnPressed,
-                  ]}
-                >
-                  <Text style={styles.copyAllText}>{t("copyAllButton")}</Text>
-                </Pressable>
+          <AppCard style={styles.mealsCard}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionTitleWrap}>
+                <Text style={styles.cardHeadingNoMargin}>{t("entriesHeading")}</Text>
+                {entries.length > 0 ? <Text style={styles.editHint}>{t("editHint")}</Text> : null}
               </View>
+              {entries.length > 0 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => void handleClearDay()}
+                  style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
+                >
+                  <Text style={styles.clearBtnText}>{t("clearDayButton")}</Text>
+                </Pressable>
+              ) : null}
             </View>
-          ) : null}
-        </AppCard>
 
-        <WaterTrackerCard date={selectedDate} />
-
-        <AppCard>
-          <Text style={styles.cardHeading}>{t("categoryHeading")}</Text>
-          <View style={styles.categoryGrid}>
-            {MEAL_CATEGORIES.map((cat) => (
-              <View key={cat} style={styles.categoryTile}>
-                <Text style={styles.categoryTileLabel}>{getCategoryLabel(cat)}</Text>
-                <Text style={styles.categoryTileVal}>
-                  {categoryTotals[cat]} {t("unitKcal")}
-                </Text>
-              </View>
-            ))}
-          </View>
-        </AppCard>
-
-        <AppCard>
-          <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.cardHeadingNoMargin}>{t("entriesHeading")}</Text>
-              {entries.length > 0 ? <Text style={styles.editHint}>{t("editHint")}</Text> : null}
-            </View>
-            {entries.length > 0 ? (
-              <Pressable
-                onPress={() => void handleClearDay()}
-                style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
-              >
-                <Text style={styles.clearBtnText}>{t("clearDayButton")}</Text>
-              </Pressable>
-            ) : null}
-          </View>
-
-          {entries.length === 0 ? (
-            <Text style={styles.emptyText}>{t("emptyState")}</Text>
-          ) : (
-            <View style={styles.entriesList}>
-              {entries.map((entry) => {
-                const badgeColor = CATEGORY_COLORS[entry.category];
-                const isFav = isFavoriteFood(entry.name, entry.category);
+            <View style={styles.groupsStack}>
+              {MEAL_CATEGORIES.map((cat, idx) => {
+                const badgeColor = CATEGORY_COLORS[cat];
+                const catEntries = groupedEntries[cat];
+                const catTotal = categoryTotals[cat];
                 return (
-                  <View key={entry.id} style={styles.entryItem}>
-                    <Pressable
-                      onPress={() => setEditingEntry(entry)}
-                      accessibilityRole="button"
-                      accessibilityLabel={t("editEntryAria", { name: entry.name })}
-                      style={({ pressed }) => [
-                        styles.entryMain,
-                        pressed && styles.entryItemPressed,
-                      ]}
-                    >
-                      <View style={[styles.badge, { backgroundColor: badgeColor.bg }]}>
-                        <Text style={[styles.badgeText, { color: badgeColor.text }]}>
-                          {getCategoryLabel(entry.category)}
-                        </Text>
-                      </View>
-                      <View style={styles.entryTextCol}>
-                        <Text style={styles.entryName} numberOfLines={2}>
-                          {entry.name}
-                        </Text>
-                        <Text style={styles.entryCalories}>
-                          {entry.calories} {t("unitKcal")}
-                        </Text>
-                        {hasMacroValues(entry) ? (
-                          <Text style={styles.entryMacros} numberOfLines={1}>
-                            {t("macroSummaryLine", {
-                              protein: entry.proteinG ?? 0,
-                              carbs: entry.carbsG ?? 0,
-                              fat: entry.fatG ?? 0,
-                            })}
-                          </Text>
-                        ) : null}
-                      </View>
-                    </Pressable>
-
-                    <View style={styles.entryActions}>
-                      <Pressable
-                        onPress={() =>
-                          toggleFavoriteFood({
-                            name: entry.name,
-                            calories: entry.calories,
-                            category: entry.category,
-                            proteinG: entry.proteinG,
-                            carbsG: entry.carbsG,
-                            fatG: entry.fatG,
-                          })
-                        }
-                        accessibilityRole="button"
-                        accessibilityLabel={
-                          isFav
-                            ? t("favoriteRemoveAria", { name: entry.name })
-                            : t("favoriteAddAria", { name: entry.name })
-                        }
-                        style={[styles.iconActionBtn, isFav && styles.starBtnActive]}
-                      >
-                        <Ionicons
-                          name={isFav ? "star" : "star-outline"}
-                          size={18}
-                          color={isFav ? COLORS.starActive : COLORS.muted}
+                  <View
+                    key={cat}
+                    style={[styles.groupBlock, idx > 0 && styles.groupBlockBorder]}
+                  >
+                    <View style={styles.groupHeaderRow}>
+                      <View style={styles.groupHeaderLeft}>
+                        <View
+                          style={[styles.catDot, { backgroundColor: badgeColor.text }]}
                         />
-                      </Pressable>
-
+                        <Text style={styles.groupTitle}>{getCategoryLabel(cat)}</Text>
+                        <Text style={styles.groupTotal}>
+                          {catTotal} {t("unitKcal")}
+                        </Text>
+                      </View>
                       <Pressable
-                        onPress={() => setEditingEntry(entry)}
                         accessibilityRole="button"
-                        accessibilityLabel={t("editEntryAria", { name: entry.name })}
-                        style={styles.iconActionBtn}
+                        accessibilityLabel={`${t("todayLogMealButton")} ${getCategoryLabel(cat)}`}
+                        onPress={() => openAddMealSheet(cat)}
+                        style={({ pressed }) => [
+                          styles.groupAddBtn,
+                          pressed && styles.groupAddPressed,
+                        ]}
                       >
-                        <Ionicons name="create-outline" size={18} color={COLORS.muted} />
-                      </Pressable>
-
-                      <Pressable
-                        onPress={() => deleteMeal(selectedDate, entry.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("deleteEntryAria", { name: entry.name })}
-                        style={styles.iconActionBtn}
-                      >
-                        <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
+                        <Ionicons name="add" size={17} color={COLORS.accent} />
                       </Pressable>
                     </View>
+
+                    {catEntries.length > 0 ? (
+                      <View style={styles.entriesList}>
+                        {catEntries.map((entry) => {
+                          const isFav = isFavoriteFood(entry.name, entry.category);
+                          return (
+                            <View key={entry.id} style={styles.entryItem}>
+                              <Pressable
+                                onPress={() => setEditingEntry(entry)}
+                                accessibilityRole="button"
+                                accessibilityLabel={t("editEntryAria", { name: entry.name })}
+                                style={({ pressed }) => [
+                                  styles.entryMain,
+                                  pressed && styles.entryItemPressed,
+                                ]}
+                              >
+                                <View style={styles.entryTextCol}>
+                                  <Text style={styles.entryName} numberOfLines={1}>
+                                    {entry.name}
+                                  </Text>
+                                  {hasMacroValues(entry) ? (
+                                    <Text style={styles.entryMacros} numberOfLines={1}>
+                                      {t("macroSummaryLine", {
+                                        protein: entry.proteinG ?? 0,
+                                        carbs: entry.carbsG ?? 0,
+                                        fat: entry.fatG ?? 0,
+                                      })}
+                                    </Text>
+                                  ) : null}
+                                </View>
+                                <Text style={styles.entryCalories}>
+                                  {entry.calories} {t("unitKcal")}
+                                </Text>
+                              </Pressable>
+
+                              <View style={styles.entryActions}>
+                                <Pressable
+                                  onPress={() =>
+                                    toggleFavoriteFood({
+                                      name: entry.name,
+                                      calories: entry.calories,
+                                      category: entry.category,
+                                      proteinG: entry.proteinG,
+                                      carbsG: entry.carbsG,
+                                      fatG: entry.fatG,
+                                    })
+                                  }
+                                  accessibilityRole="button"
+                                  accessibilityLabel={
+                                    isFav
+                                      ? t("favoriteRemoveAria", { name: entry.name })
+                                      : t("favoriteAddAria", { name: entry.name })
+                                  }
+                                  style={[styles.iconActionBtn, isFav && styles.starBtnActive]}
+                                >
+                                  <Ionicons
+                                    name={isFav ? "star" : "star-outline"}
+                                    size={16}
+                                    color={isFav ? COLORS.starActive : COLORS.muted}
+                                  />
+                                </Pressable>
+
+                                <Pressable
+                                  onPress={() => deleteMeal(selectedDate, entry.id)}
+                                  accessibilityRole="button"
+                                  accessibilityLabel={t("deleteEntryAria", { name: entry.name })}
+                                  style={styles.iconActionBtn}
+                                >
+                                  <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                </Pressable>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    ) : null}
                   </View>
                 );
               })}
             </View>
-          )}
-        </AppCard>
-
-        <WeeklyInsightCard referenceDate={selectedDate} />
+          </AppCard>
         </View>
       </ScrollView>
+
+      <AddMealModal
+        visible={showAddMeal}
+        defaultCategory={addMealCategory}
+        prefill={addMealPrefill}
+        suggestions={quickSuggestions}
+        onClose={() => {
+          setShowAddMeal(false);
+          setAddMealPrefill(null);
+        }}
+        onAddMeal={handleAddMealFromSheet}
+        onOpenLibrary={() => setShowFoodLibrary(true)}
+        onOpenCombos={() => setShowCombosModal(true)}
+      />
+
+      <SheetModal
+        visible={activeHabit !== null}
+        title={habitSheetTitle}
+        closeLabel={t("cancelButton")}
+        onClose={() => setActiveHabit(null)}
+      >
+        {activeHabit === "water" ? <WaterTrackerCard date={selectedDate} bare /> : null}
+        {activeHabit === "exercise" ? <ExerciseCard date={selectedDate} bare /> : null}
+        {activeHabit === "fasting" ? <FastingCard bare /> : null}
+      </SheetModal>
 
       <MealEditorModal
         entry={editingEntry}
@@ -728,6 +736,13 @@ export default function TodayScreen() {
         onSelectFood={handleSelectLibraryFood}
         onQuickAddFood={handleQuickAddLibraryFood}
       />
+
+      <MealCombosModal
+        visible={showCombosModal}
+        currentEntries={entries}
+        onClose={() => setShowCombosModal(false)}
+        onLogCombo={handleLogCombo}
+      />
     </View>
   );
 }
@@ -739,7 +754,7 @@ const styles = StyleSheet.create({
   },
   pinnedDateWrap: {
     paddingHorizontal: 12,
-    paddingTop: 10,
+    paddingTop: 8,
     paddingBottom: 4,
     backgroundColor: COLORS.bg,
   },
@@ -749,114 +764,120 @@ const styles = StyleSheet.create({
     alignSelf: "center",
   },
   content: {
-    padding: 12,
-    paddingTop: 8,
-    paddingBottom: 28,
+    paddingHorizontal: 12,
+    paddingTop: 6,
+    paddingBottom: 24,
   },
   inner: {
     width: "100%",
     maxWidth: 560,
     alignSelf: "center",
-    gap: 12,
+    gap: 10,
   },
   sampleBanner: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.infoBg,
     borderWidth: 1,
     borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.infoBg,
   },
   sampleBannerText: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     color: COLORS.infoText,
   },
   sampleClearBtn: {
+    minHeight: 30,
     paddingHorizontal: 10,
-    paddingVertical: 5,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: "#BFD6F6",
+    borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.surface,
+    justifyContent: "center",
+    alignItems: "center",
   },
   sampleClearPressed: {
-    backgroundColor: "#E2EEFF",
+    backgroundColor: "#E8EFFB",
   },
   sampleClearText: {
     fontSize: 12,
     fontWeight: "600",
     color: COLORS.infoText,
   },
-  statsRow: {
+  heroCard: {
+    paddingVertical: 12,
+  },
+  ringHeroRow: {
     flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
+    alignItems: "center",
+    gap: 14,
   },
-  statTile: {
+  ringBreakdownCol: {
     flex: 1,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: 10,
-    gap: 3,
+    gap: 5,
   },
-  statLabel: {
-    fontSize: 11,
+  breakdownRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  breakdownDivider: {
+    marginTop: 2,
+    paddingTop: 5,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  breakdownLabel: {
+    fontSize: 12,
+    fontWeight: "500",
     color: COLORS.muted,
-    fontWeight: "600",
   },
-  statValue: {
-    fontSize: 15,
+  breakdownValue: {
+    fontSize: 13,
     fontWeight: "700",
     color: COLORS.text,
   },
-  overText: {
-    color: COLORS.danger,
+  burnedAccentText: {
+    color: COLORS.warning,
+  },
+  breakdownLabelStrong: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  breakdownValueStrong: {
+    fontSize: 14,
+    fontWeight: "800",
+    color: COLORS.accent,
   },
   goalBadge: {
-    marginTop: 2,
     alignSelf: "flex-start",
-    paddingHorizontal: 6,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADII.pill,
     backgroundColor: COLORS.accentSoft,
-    maxWidth: "100%",
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
   },
   goalBadgeText: {
     fontSize: 10,
-    fontWeight: "600",
+    fontWeight: "700",
     color: COLORS.accent,
   },
-  progressTrack: {
-    width: "100%",
-    height: 10,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: RADII.pill,
-  },
-  progressNote: {
-    marginTop: 8,
-    fontSize: 13,
-    color: COLORS.muted,
-  },
   macroSummaryRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 12,
+    marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+    flexDirection: "row",
+    gap: 8,
   },
   macroSummaryTile: {
     flex: 1,
@@ -883,216 +904,219 @@ const styles = StyleSheet.create({
     height: "100%",
     borderRadius: RADII.pill,
   },
-  cardHeaderRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 10,
-  },
-  libraryBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 5,
-    minHeight: 34,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
-  },
-  libraryBtnPressed: {
-    backgroundColor: "#D5EDE0",
-  },
-  libraryBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.accent,
-  },
-  macroToggleRow: {
-    alignItems: "flex-start",
-    marginBottom: 8,
-  },
-  macroToggleBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: RADII.sm,
-  },
-  macroTogglePressed: {
-    backgroundColor: COLORS.accentSoft,
-  },
-  macroToggleText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.accent,
-  },
-  macroInputsRow: {
+  habitStrip: {
     flexDirection: "row",
     gap: 8,
   },
-  macroInputLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  macroInput: {
-    minHeight: 40,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingHorizontal: 10,
-    fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
-  },
-  cardHeading: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-    marginBottom: 10,
-  },
-  cardHeadingNoMargin: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  editHint: {
-    marginTop: 2,
-    fontSize: 12,
-    color: COLORS.muted,
-  },
-  field: {
-    gap: 5,
-    marginBottom: 10,
-  },
-  twoColRow: {
-    flexDirection: "row",
-    gap: 10,
-  },
-  flex1: {
+  habitTileWrap: {
     flex: 1,
+    flexDirection: "column",
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.lg,
+    overflow: "hidden",
   },
-  label: {
+  habitTileMain: {
+    flex: 1,
+    paddingHorizontal: 9,
+    paddingTop: 8,
+    paddingBottom: 5,
+    gap: 4,
+  },
+  waterQuickBtn: {
+    minHeight: 24,
+    backgroundColor: WATER_COLORS.bg,
+    borderTopWidth: 1,
+    borderTopColor: WATER_COLORS.border,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  waterQuickPressed: {
+    backgroundColor: "#E0F2FE",
+  },
+  waterQuickText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: WATER_COLORS.primary,
+  },
+  habitTile: {
+    flex: 1,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADII.lg,
+    paddingHorizontal: 9,
+    paddingVertical: 8,
+    gap: 4,
+    justifyContent: "space-between",
+  },
+  habitPressed: {
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  habitLabelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  habitLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.muted,
+    flexShrink: 1,
+  },
+  habitValue: {
     fontSize: 13,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  habitSub: {
+    fontSize: 10,
     fontWeight: "600",
     color: COLORS.muted,
   },
-  input: {
-    minHeight: 44,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingHorizontal: 12,
-    fontSize: 16,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+  habitTrack: {
+    width: "100%",
+    height: 5,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.trackBg,
+    overflow: "hidden",
   },
-  categorySelectorRow: {
+  habitFill: {
+    height: "100%",
+    borderRadius: RADII.pill,
+  },
+  actionRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     gap: 8,
   },
-  categoryPill: {
-    minHeight: 38,
-    paddingHorizontal: 12,
+  actionTile: {
+    flex: 1,
+    minHeight: 50,
+    paddingHorizontal: 6,
     paddingVertical: 7,
-    borderRadius: RADII.pill,
+    borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: COLORS.surface,
     justifyContent: "center",
     alignItems: "center",
+    gap: 3,
   },
-  categoryPillText: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.text,
-  },
-  primaryBtn: {
-    minHeight: 44,
-    borderRadius: RADII.md,
+  actionTilePrimary: {
     backgroundColor: COLORS.accent,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 2,
+    borderColor: COLORS.accent,
   },
   primaryBtnPressed: {
     backgroundColor: COLORS.accentPressed,
   },
-  primaryBtnText: {
-    fontSize: 15,
+  actionPressed: {
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  actionPrimaryText: {
+    fontSize: 11,
     fontWeight: "700",
     color: "#FFFFFF",
   },
-  errorText: {
-    marginTop: 8,
-    fontSize: 13,
-    color: COLORS.danger,
+  actionSecondaryText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.text,
   },
   quickToast: {
-    marginTop: 10,
     paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADII.sm,
+    paddingVertical: 7,
+    borderRadius: RADII.md,
     backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
   },
   quickToastText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     color: COLORS.accent,
   },
-  yesterdayWrap: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+  mealsCard: {
+    paddingVertical: 10,
   },
-  yesterdayBox: {
+  sectionHeader: {
     flexDirection: "row",
+    justifyContent: "space-between",
     alignItems: "center",
     gap: 8,
-    padding: 8,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    marginBottom: 8,
   },
-  yesterdayInfoBtn: {
+  sectionTitleWrap: {
     flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingHorizontal: 4,
-    paddingVertical: 2,
-    borderRadius: RADII.sm,
+    gap: 1,
   },
-  yesterdayInfoPressed: {
-    backgroundColor: COLORS.accentSoft,
-  },
-  yesterdayTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  yesterdayTitle: {
-    fontSize: 13,
+  cardHeadingNoMargin: {
+    fontSize: 15,
     fontWeight: "700",
     color: COLORS.text,
   },
-  yesterdayMeta: {
+  editHint: {
+    fontSize: 11,
+    color: COLORS.muted,
+  },
+  clearBtn: {
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADII.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  clearBtnPressed: {
+    backgroundColor: "#E5ECE8",
+  },
+  clearBtnText: {
     fontSize: 12,
     fontWeight: "600",
     color: COLORS.muted,
   },
-  yesterdayHint: {
-    fontSize: 11,
-    color: COLORS.accent,
-    fontWeight: "600",
+  groupsStack: {
+    gap: 2,
   },
-  copyAllBtn: {
-    minHeight: 36,
-    paddingHorizontal: 12,
+  groupBlock: {
     paddingVertical: 6,
+  },
+  groupBlockBorder: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  groupHeaderRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    minHeight: 32,
+  },
+  groupHeaderLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    flex: 1,
+  },
+  catDot: {
+    width: 8,
+    height: 8,
+    borderRadius: RADII.pill,
+  },
+  groupTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  groupTotal: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  groupAddBtn: {
+    width: 30,
+    height: 30,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.accentBorder,
@@ -1100,120 +1124,53 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  copyAllBtnPressed: {
+  groupAddPressed: {
     backgroundColor: "#D5EDE0",
   },
-  copyAllText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.accent,
-  },
-  categoryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  categoryTile: {
-    width: "48.5%",
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-  },
-  categoryTileLabel: {
-    fontSize: 13,
-    color: COLORS.muted,
-    fontWeight: "600",
-  },
-  categoryTileVal: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  sectionHeader: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-    marginBottom: 10,
-  },
-  clearBtn: {
-    minHeight: 34,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.sm,
-    borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  clearBtnPressed: {
-    backgroundColor: COLORS.dangerBg,
-  },
-  clearBtnText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.danger,
-  },
-  emptyText: {
-    fontSize: 14,
-    color: COLORS.muted,
-  },
   entriesList: {
-    gap: 8,
+    marginTop: 5,
+    gap: 5,
   },
   entryItem: {
     flexDirection: "row",
-    justifyContent: "space-between",
     alignItems: "center",
-    gap: 8,
-    padding: 10,
+    justifyContent: "space-between",
+    gap: 6,
+    paddingLeft: 10,
+    paddingRight: 6,
+    paddingVertical: 6,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.surfaceMuted,
-  },
-  entryItemPressed: {
-    backgroundColor: "#EEF3F0",
   },
   entryMain: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     gap: 8,
   },
-  badge: {
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-  },
-  badgeText: {
-    fontSize: 11,
-    fontWeight: "700",
+  entryItemPressed: {
+    opacity: 0.72,
   },
   entryTextCol: {
     flex: 1,
-    gap: 2,
+    gap: 1,
   },
   entryName: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: "600",
     color: COLORS.text,
   },
-  entryCalories: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
   entryMacros: {
     fontSize: 11,
-    fontWeight: "600",
     color: COLORS.muted,
+  },
+  entryCalories: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
   },
   entryActions: {
     flexDirection: "row",
@@ -1221,8 +1178,8 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   iconActionBtn: {
-    width: 34,
-    height: 34,
+    width: 30,
+    height: 30,
     borderRadius: RADII.sm,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -1231,7 +1188,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   starBtnActive: {
+    borderColor: "#F6D58E",
     backgroundColor: COLORS.starBg,
-    borderColor: "#F3D999",
   },
 });

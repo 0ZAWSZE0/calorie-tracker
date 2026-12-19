@@ -15,14 +15,19 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
-import { searchFoodLibrary, type StarterFoodItem } from "../lib/foodLibrary";
+import {
+  scaleStarterFood,
+  searchFoodLibrary,
+  SERVING_MULTIPLIERS,
+  type StarterFoodItem,
+} from "../lib/foodLibrary";
 import { MEAL_CATEGORIES, type MealCategory } from "../types/tracker";
 
 interface FoodLibraryModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelectFood: (item: StarterFoodItem) => void;
-  onQuickAddFood: (item: StarterFoodItem) => void;
+  onSelectFood: (item: StarterFoodItem, multiplier: number) => void;
+  onQuickAddFood: (item: StarterFoodItem, multiplier: number) => void;
 }
 
 export function FoodLibraryModal({
@@ -35,11 +40,13 @@ export function FoodLibraryModal({
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState<MealCategory | "All">("All");
+  const [multiplier, setMultiplier] = useState<number>(1);
 
   useEffect(() => {
     if (!visible) return;
     setQuery("");
     setCategoryFilter("All");
+    setMultiplier(1);
   }, [visible]);
 
   const results = useMemo(
@@ -117,6 +124,32 @@ export function FoodLibraryModal({
             })}
           </ScrollView>
 
+          <View style={styles.portionRow}>
+            <Text style={styles.portionLabel}>{t("servingMultiplierLabel")}</Text>
+            <View style={styles.portionGroup}>
+              {SERVING_MULTIPLIERS.map((mult) => {
+                const active = multiplier === mult;
+                return (
+                  <Pressable
+                    key={mult}
+                    accessibilityRole="button"
+                    onPress={() => setMultiplier(mult)}
+                    style={[styles.portionChip, active && styles.portionChipActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.portionChipText,
+                        active && styles.portionChipTextActive,
+                      ]}
+                    >
+                      {mult}×
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
           <FlatList
             data={results}
             keyExtractor={(item) => item.id}
@@ -126,13 +159,13 @@ export function FoodLibraryModal({
             ListEmptyComponent={<Text style={styles.emptyText}>{t("foodLibraryEmpty")}</Text>}
             renderItem={({ item }) => {
               const catColor = CATEGORY_COLORS[item.category];
-              const foodName = item.name[language];
+              const scaled = scaleStarterFood(item, multiplier, language);
               const serving = item.serving[language];
               return (
                 <View style={styles.rowCard}>
                   <Pressable
                     onPress={() => {
-                      onSelectFood(item);
+                      onSelectFood(item, multiplier);
                       onClose();
                     }}
                     accessibilityRole="button"
@@ -140,7 +173,7 @@ export function FoodLibraryModal({
                   >
                     <View style={styles.rowTop}>
                       <Text style={styles.itemName} numberOfLines={1}>
-                        {foodName}
+                        {scaled.name}
                       </Text>
                       <View style={[styles.badge, { backgroundColor: catColor.bg }]}>
                         <Text style={[styles.badgeText, { color: catColor.text }]}>
@@ -149,24 +182,26 @@ export function FoodLibraryModal({
                       </View>
                     </View>
                     <Text style={styles.itemMeta} numberOfLines={1}>
-                      {serving} · {item.calories} {t("unitKcal")}
+                      {serving}
+                      {multiplier !== 1 ? ` ×${multiplier}` : ""} · {scaled.calories}{" "}
+                      {t("unitKcal")}
                     </Text>
                     <Text style={styles.itemMacros}>
                       {t("macroSummaryLine", {
-                        protein: item.proteinG,
-                        carbs: item.carbsG,
-                        fat: item.fatG,
+                        protein: scaled.proteinG,
+                        carbs: scaled.carbsG,
+                        fat: scaled.fatG,
                       })}
                     </Text>
                   </Pressable>
 
                   <Pressable
                     onPress={() => {
-                      onQuickAddFood(item);
+                      onQuickAddFood(item, multiplier);
                       onClose();
                     }}
                     accessibilityRole="button"
-                    accessibilityLabel={t("foodLibraryQuickAddAria", { name: foodName })}
+                    accessibilityLabel={t("foodLibraryQuickAddAria", { name: scaled.name })}
                     style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
                   >
                     <Ionicons name="add" size={22} color={COLORS.accent} />
@@ -276,6 +311,44 @@ const styles = StyleSheet.create({
   },
   filterChipTextActive: {
     color: COLORS.accent,
+  },
+  portionRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  portionLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.muted,
+  },
+  portionGroup: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  portionChip: {
+    minWidth: 46,
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  portionChipActive: {
+    backgroundColor: COLORS.infoBg,
+    borderColor: COLORS.infoBorder,
+  },
+  portionChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.muted,
+  },
+  portionChipTextActive: {
+    color: COLORS.infoText,
   },
   list: {
     flex: 1,

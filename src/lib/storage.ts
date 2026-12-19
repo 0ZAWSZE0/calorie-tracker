@@ -7,13 +7,16 @@ import {
 } from "../types/tracker";
 import { sanitizeGoalMap } from "./calendar";
 import { getTodayISO, isValidISODate } from "./date";
+import { sanitizeExerciseByDate } from "./exercise";
+import { createDefaultFastingState, sanitizeFastingState } from "./fasting";
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "./i18n";
 import { sanitizeOptionalMacros } from "./macros";
+import { sanitizeSavedMeals } from "./mealTemplates";
 import { validateProfile } from "./planner";
 import { sanitizeFavoriteFoods } from "./recents";
 import { buildSampleDataset } from "./sampleData";
 import { DEFAULT_WATER_GOAL_ML, sanitizeWaterGoal, sanitizeWaterMap } from "./water";
-import { sanitizeWeightsMap } from "./weight";
+import { sanitizeTargetWeight, sanitizeWeightsMap } from "./weight";
 
 export const STORAGE_KEY = "calorieTrackerData.v1";
 export const LANG_STORAGE_KEY = "calorieTrackerLanguage.v1";
@@ -27,8 +30,12 @@ export function createEmptyTrackerState(clearedByUser = false): TrackerState {
     entriesByDate: {},
     goalByDate: {},
     weightsByDate: {},
+    targetWeightKg: null,
+    exerciseByDate: {},
+    savedMeals: [],
     waterMlByDate: {},
     waterGoalMl: DEFAULT_WATER_GOAL_ML,
+    fastingState: createDefaultFastingState(),
     favoriteFoods: [],
     profile: null,
     plannedGoalType: "",
@@ -117,8 +124,12 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
   const entriesByDate = sanitizeEntriesByDate(parsed.entriesByDate);
   const goalByDate = sanitizeGoalMap(parsed.goalByDate);
   const weightsByDate = sanitizeWeightsMap(parsed.weightsByDate);
+  const targetWeightKg = sanitizeTargetWeight(parsed.targetWeightKg);
+  const exerciseByDate = sanitizeExerciseByDate(parsed.exerciseByDate);
+  const savedMeals = sanitizeSavedMeals(parsed.savedMeals);
   const waterMlByDate = sanitizeWaterMap(parsed.waterMlByDate);
   const waterGoalMl = sanitizeWaterGoal(parsed.waterGoalMl);
+  const fastingState = sanitizeFastingState(parsed.fastingState);
   const favoriteFoods = sanitizeFavoriteFoods(parsed.favoriteFoods);
   const profile = parsed.profile && validateProfile(parsed.profile) === "" ? parsed.profile : null;
   const plannedGoalType =
@@ -133,8 +144,12 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     entriesByDate,
     goalByDate,
     weightsByDate,
+    targetWeightKg,
+    exerciseByDate,
+    savedMeals,
     waterMlByDate,
     waterGoalMl,
+    fastingState,
     favoriteFoods,
     profile,
     plannedGoalType,

@@ -1,6 +1,7 @@
-import type { FitnessGoal, MealEntry } from "../types/tracker";
+import type { ExerciseEntry, FitnessGoal, MealEntry } from "../types/tracker";
 import { resolveDayGoal, sumDayCalories } from "./calendar";
 import { isValidISODate, shiftISODate } from "./date";
+import { sumDayExerciseCalories } from "./exercise";
 import type { TranslationKey } from "./i18n";
 import { filterWeightEntriesByRange, getSortedWeightEntries, round1 } from "./weight";
 
@@ -14,6 +15,9 @@ export interface WeeklyInsight {
   avgDailyCalories: number | null;
   avgDailyGoal: number;
   avgGoalDelta: number | null;
+  weeklyBudgetKcal: number;
+  weeklyNetKcal: number;
+  weeklyBalanceKcal: number;
   weightCount: number;
   latestWeightKg: number | null;
   weightChangeKg: number | null;
@@ -61,7 +65,8 @@ export function calculateWeeklyInsight(
   fallbackGoal: number,
   weightsByDate: Record<string, number>,
   referenceDate: string,
-  goalType: FitnessGoal | "" = ""
+  goalType: FitnessGoal | "" = "",
+  exerciseByDate: Record<string, ExerciseEntry[]> = {}
 ): WeeklyInsight {
   const safeEnd = isValidISODate(referenceDate) ? referenceDate : "2026-01-07";
   const startDate = shiftISODate(safeEnd, -6);
@@ -70,6 +75,7 @@ export function calculateWeeklyInsight(
   let onTargetDays = 0;
   let totalCalories = 0;
   let totalGoals = 0;
+  let totalBurned = 0;
 
   for (let offset = -6; offset <= 0; offset += 1) {
     const dateKey = shiftISODate(safeEnd, offset);
@@ -77,14 +83,20 @@ export function calculateWeeklyInsight(
     if (!Array.isArray(list) || list.length === 0) continue;
 
     const consumed = sumDayCalories(list);
+    const burned = sumDayExerciseCalories(exerciseByDate[dateKey]);
     const goal = resolveDayGoal(dateKey, goalByDate, fallbackGoal);
     loggedMealDays += 1;
     totalCalories += consumed;
     totalGoals += goal;
-    if (consumed <= goal) {
+    totalBurned += burned;
+    if (consumed - burned <= goal) {
       onTargetDays += 1;
     }
   }
+
+  const weeklyBudgetKcal = Math.round(totalGoals);
+  const weeklyNetKcal = Math.round(totalCalories - totalBurned);
+  const weeklyBalanceKcal = weeklyBudgetKcal - weeklyNetKcal;
 
   const avgDailyCalories =
     loggedMealDays > 0 ? Math.round(totalCalories / loggedMealDays) : null;
@@ -118,6 +130,9 @@ export function calculateWeeklyInsight(
     avgDailyCalories,
     avgDailyGoal,
     avgGoalDelta,
+    weeklyBudgetKcal,
+    weeklyNetKcal,
+    weeklyBalanceKcal,
     weightCount,
     latestWeightKg,
     weightChangeKg,

@@ -1,12 +1,15 @@
 import type {
+  ExerciseEntry,
   FavoriteFood,
   LanguageCode,
   MealCategory,
   MealEntry,
+  SavedMealCombo,
   TrackerState,
   UserProfile,
 } from "../types/tracker";
 import { shiftISODate } from "./date";
+import { createDefaultFastingState } from "./fasting";
 import { DEFAULT_WATER_GOAL_ML } from "./water";
 
 interface MealTemplate {
@@ -196,6 +199,93 @@ export function buildSampleDataset(
   }
   waterMlByDate[todayISO] = 1250;
 
+  const isZh = langCode === "zh-CN";
+  const exerciseByDate: Record<string, ExerciseEntry[]> = {
+    [todayISO]: [
+      {
+        id: `demo-ex-${todayISO}-0`,
+        name: isZh ? "快走" : "Brisk walk",
+        minutes: 30,
+        caloriesBurned: 130,
+        createdAt: `${todayISO}T07:30:00.000Z`,
+      },
+    ],
+    [shiftISODate(todayISO, -1)]: [
+      {
+        id: `demo-ex-y-0`,
+        name: isZh ? "力量训练" : "Strength training",
+        minutes: 45,
+        caloriesBurned: 257,
+        createdAt: `${shiftISODate(todayISO, -1)}T18:30:00.000Z`,
+      },
+    ],
+  };
+
+  const savedMeals: SavedMealCombo[] = [
+    {
+      id: "demo-combo-breakfast",
+      name: isZh ? "高蛋白减脂早餐" : "High-Protein Breakfast",
+      createdAt: `${todayISO}T08:00:00.000Z`,
+      items: [
+        {
+          name: isZh ? "牛奶燕麦粥" : "Oatmeal with milk",
+          calories: 260,
+          category: "Breakfast",
+          proteinG: 10,
+          carbsG: 40,
+          fatG: 6,
+        },
+        {
+          name: isZh ? "水煮蛋（2 个）" : "Boiled eggs (2)",
+          calories: 155,
+          category: "Breakfast",
+          proteinG: 13,
+          carbsG: 1,
+          fatG: 11,
+        },
+        {
+          name: isZh ? "无糖豆浆" : "Unsweetened soy milk",
+          calories: 100,
+          category: "Breakfast",
+          proteinG: 9,
+          carbsG: 6,
+          fatG: 4.5,
+        },
+      ],
+    },
+    {
+      id: "demo-combo-lunch",
+      name: isZh ? "标准健身鸡胸餐" : "Lean Chicken Bento",
+      createdAt: `${todayISO}T12:00:00.000Z`,
+      items: [
+        {
+          name: isZh ? "香煎鸡胸肉" : "Grilled chicken breast",
+          calories: 245,
+          category: "Lunch",
+          proteinG: 46,
+          carbsG: 0,
+          fatG: 5.4,
+        },
+        {
+          name: isZh ? "糙米饭" : "Cooked brown rice",
+          calories: 225,
+          category: "Lunch",
+          proteinG: 5,
+          carbsG: 46,
+          fatG: 1.8,
+        },
+        {
+          name: isZh ? "清煮西兰花" : "Steamed broccoli",
+          calories: 52,
+          category: "Lunch",
+          proteinG: 4,
+          carbsG: 10,
+          fatG: 0.6,
+        },
+      ],
+    },
+  ];
+
   const favoriteFoods: FavoriteFood[] = [
     {
       id: "demo-fav-breakfast",
@@ -234,8 +324,15 @@ export function buildSampleDataset(
     entriesByDate,
     goalByDate,
     weightsByDate,
+    targetWeightKg: 65.0,
+    exerciseByDate,
+    savedMeals,
     waterMlByDate,
     waterGoalMl: DEFAULT_WATER_GOAL_ML,
+    fastingState: {
+      ...createDefaultFastingState(),
+      completedCount: 4,
+    },
     favoriteFoods,
     profile,
     plannedGoalType: "loseFast",

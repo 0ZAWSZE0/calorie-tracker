@@ -8,17 +8,19 @@ import { AppCard } from "./AppCard";
 
 interface WaterTrackerCardProps {
   date: string;
+  bare?: boolean;
 }
 
-export function WaterTrackerCard({ date }: WaterTrackerCardProps) {
+export function WaterTrackerCard({ date, bare = false }: WaterTrackerCardProps) {
   const { state, adjustWater, resetWater, t } = useTracker();
   const currentMl = state.waterMlByDate[date] ?? 0;
   const summary = getWaterSummary(currentMl, state.waterGoalMl);
 
   const barColor = summary.reached ? COLORS.accent : WATER_COLORS.primary;
+  const Wrapper = bare ? View : AppCard;
 
   return (
-    <AppCard>
+    <Wrapper>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
           <Ionicons
@@ -26,7 +28,7 @@ export function WaterTrackerCard({ date }: WaterTrackerCardProps) {
             size={18}
             color={barColor}
           />
-          <Text style={styles.heading}>{t("waterHeading")}</Text>
+          {!bare ? <Text style={styles.heading}>{t("waterHeading")}</Text> : null}
         </View>
         <Text style={[styles.ratioText, { color: barColor }]}>
           {t("waterRatio", { current: summary.currentMl, goal: summary.goalMl })}
@@ -108,7 +110,7 @@ export function WaterTrackerCard({ date }: WaterTrackerCardProps) {
           <Text style={styles.resetText}>{t("waterResetButton")}</Text>
         </Pressable>
       </View>
-    </AppCard>
+    </Wrapper>
   );
 }
 
