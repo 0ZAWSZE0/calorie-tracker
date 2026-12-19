@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Daily Calorie Tracker</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="container">
+      <header class="header">
+        <div>
+          <h1>Daily Calorie Tracker</h1>
+          <p class="subtitle">Log your meals and keep track of your daily calorie goal.</p>
+        </div>
+        <div class="date-controls">
+          <label for="date-picker">Date</label>
+          <input type="date" id="date-picker" />
+          <button type="button" id="today-btn" class="btn-secondary">Today</button>
+        </div>
+      </header>
+
+      <section class="card summary-card" aria-label="Daily calorie summary">
+        <div class="stats-grid">
+          <div class="stat">
+            <span class="stat-label">Consumed</span>
+            <strong class="stat-value"><span id="consumed-calories">0</span> kcal</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">Daily Goal</span>
+            <strong class="stat-value"><span id="goal-calories">2000</span> kcal</strong>
+          </div>
+          <div class="stat">
+            <span id="remaining-label" class="stat-label">Remaining</span>
+            <strong class="stat-value"><span id="remaining-calories">2000</span> kcal</strong>
+          </div>
+        </div>
+
+        <div
+          class="progress-track"
+          id="progress-track"
+          role="progressbar"
+          aria-label="Daily calorie progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
+          <div class="progress-fill" id="progress-fill"></div>
+        </div>
+        <p id="progress-note" class="progress-note">0% of your daily goal</p>
+
+        <form id="goal-form" class="goal-form">
+          <label for="goal-input">Daily Goal (kcal)</label>
+          <div class="goal-input-row">
+            <input
+              type="number"
+              id="goal-input"
+              min="200"
+              max="10000"
+              step="50"
+              value="2000"
+              required
+            />
+            <button type="submit" class="btn-secondary">Update Goal</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" aria-label="Log a meal">
+        <h2>Log Food or Meal</h2>
+        <form id="entry-form" class="entry-form" novalidate>
+          <div class="field">
+            <label for="food-name">Food / Meal</label>
+            <input
+              type="text"
+              id="food-name"
+              maxlength="80"
+              placeholder="e.g., Oatmeal with banana"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="food-calories">Calories (kcal)</label>
+            <input
+              type="number"
+              id="food-calories"
+              min="1"
+              max="5000"
+              step="1"
+              placeholder="e.g., 350"
+              required
+            />
+          </div>
+          <div class="field">
+            <label for="food-category">Meal</label>
+            <select id="food-category">
+              <option value="Breakfast">Breakfast</option>
+              <option value="Lunch">Lunch</option>
+              <option value="Dinner">Dinner</option>
+              <option value="Snack">Snack</option>
+            </select>
+          </div>
+          <div class="field field-submit">
+            <button type="submit" class="btn-primary">Add Entry</button>
+          </div>
+        </form>
+        <p id="form-error" class="form-error" role="alert" hidden></p>
+      </section>
+
+      <section class="card" aria-label="Calories by meal category">
+        <h2>By Meal Category</h2>
+        <div id="category-summary" class="category-grid"></div>
+      </section>
+
+      <section class="card" aria-label="Logged entries">
+        <div class="section-header">
+          <h2>Logged Entries</h2>
+          <button type="button" id="clear-day-btn" class="btn-danger-outline" hidden>
+            Clear Day
+          </button>
+        </div>
+        <p id="empty-state" class="empty-state">
+          No foods logged for this date yet. Add your first meal above!
+        </p>
+        <ul id="entries-list" class="entries-list"></ul>
+      </section>
+    </main>
+
+    <script src="app.js"></script>
+  </body>
+</html>
