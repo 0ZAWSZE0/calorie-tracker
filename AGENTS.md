@@ -21,7 +21,7 @@ Run inside the repository root:
   - **Minor (`0.X.0`):** backwards-compatible features (silent update check).
   - **Major (`X.0.0`):** breaking schema/UX changes (triggers `MajorUpdateModal` pop-up in clients).
 - **CI (`.github/workflows/ci.yml`):** Automatically runs `version:check`, `typecheck`, and `test` on pushes and PRs to `development` and `main`.
-- **Releases (`.github/workflows/release.yml`):** To cut a release, bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit. GitHub Actions verifies ancestry on `main`, checks tag parity, runs CI gates, and publishes the GitHub Release (powering the in-app update checker).
+- **Releases (`.github/workflows/release.yml`):** To cut a release, bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit (or trigger `workflow_dispatch` with an existing `main` tag). After `verify` passes, GitHub Actions builds `calorie-tracker-vX.Y.Z-android.apk` (`ubuntu-latest`) and `calorie-tracker-vX.Y.Z-ios-unsigned.ipa` (`macos-latest`, unsigned for re-signing), then creates or updates the GitHub Release with both assets attached. Optional `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` GitHub Secrets/Variables are passed through when set.
 
 ## Code & UI Conventions
 - Maintain bilingual parity (`en` and `zh-CN`) in `src/lib/i18n.ts` for every new user-facing string.
