@@ -13,21 +13,52 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
 import {
+  FOOD_GROUPS,
+  scaleFoodByGrams,
   scaleStarterFood,
   searchFoodLibrary,
   SERVING_MULTIPLIERS,
+  STARTER_FOOD_LIBRARY,
+  type FoodDataSource,
+  type FoodGroup,
+  type FoodState,
   type StarterFoodItem,
 } from "../lib/foodLibrary";
-import { MEAL_CATEGORIES, type MealCategory } from "../types/tracker";
+import type { TranslationKey } from "../lib/i18n";
+import { calculateProteinDensity, classifyProteinDensity } from "../lib/macros";
+
+type PortionMode = "multiplier" | "per100" | "custom";
+
+const GROUP_LABEL_KEYS: Record<FoodGroup, TranslationKey> = {
+  grains: "foodLibraryGroupGrains",
+  protein: "foodLibraryGroupProtein",
+  vegetables: "foodLibraryGroupVegetables",
+  fruits: "foodLibraryGroupFruits",
+  dishes: "foodLibraryGroupDishes",
+  snacks: "foodLibraryGroupSnacks",
+};
+
+const STATE_LABEL_KEYS: Partial<Record<FoodState, TranslationKey>> = {
+  raw: "foodStateRaw",
+  cooked: "foodStateCooked",
+  dish: "foodStateDish",
+  drink: "foodStateDrink",
+};
+
+const SOURCE_LABEL_KEYS: Record<FoodDataSource, TranslationKey> = {
+  "CFCT-6": "foodSourceCfct",
+  USDA: "foodSourceUsda",
+  "EST-DISH": "foodSourceEst",
+};
 
 interface FoodLibraryModalProps {
   visible: boolean;
   onClose: () => void;
-  onSelectFood: (item: StarterFoodItem, multiplier: number) => void;
-  onQuickAddFood: (item: StarterFoodItem, multiplier: number) => void;
+  onSelectFood: (item: StarterFoodItem, multiplier: number, customGrams?: number) => void;
+  onQuickAddFood: (item: StarterFoodItem, multiplier: number, customGrams?: number) => void;
 }
 
 export function FoodLibraryModal({
@@ -36,29 +67,54 @@ export function FoodLibraryModal({
   onSelectFood,
   onQuickAddFood,
 }: FoodLibraryModalProps) {
-  const { language, getCategoryLabel, t } = useTracker();
+  const { language, t } = useTracker();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<MealCategory | "All">("All");
+  const [groupFilter, setGroupFilter] = useState<FoodGroup | "All">("All");
+  const [portionMode, setPortionMode] = useState<PortionMode>("multiplier");
   const [multiplier, setMultiplier] = useState<number>(1);
+  const [customGramsInput, setCustomGramsInput] = useState("100");
 
   useEffect(() => {
     if (!visible) return;
     setQuery("");
-    setCategoryFilter("All");
+    setGroupFilter("All");
+    setPortionMode("multiplier");
     setMultiplier(1);
+    setCustomGramsInput("100");
   }, [visible]);
 
   const results = useMemo(
-    () => searchFoodLibrary(query, categoryFilter, language),
-    [query, categoryFilter, language]
+    () => searchFoodLibrary(query, "All", language, groupFilter),
+    [query, groupFilter, language]
   );
+
+  const parsedCustomGrams = useMemo(() => {
+    const num = Number.parseFloat(customGramsInput.trim());
+    return Number.isFinite(num) && num > 0 ? Math.min(3000, Math.round(num)) : 100;
+  }, [customGramsInput]);
 
   if (!visible) {
     return null;
   }
 
   const bottomPad = Math.max(insets.bottom, 20) + 8;
+
+  const resolveScaled = (item: StarterFoodItem) => {
+    if (portionMode === "per100") {
+      return { scaled: scaleFoodByGrams(item, 100, language), gramsArg: 100 };
+    }
+    if (portionMode === "custom") {
+      return {
+        scaled: scaleFoodByGrams(item, parsedCustomGrams, language),
+        gramsArg: parsedCustomGrams,
+      };
+    }
+    return {
+      scaled: scaleStarterFood(item, multiplier, language),
+      gramsArg: undefined,
+    };
+  };
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -70,7 +126,9 @@ export function FoodLibraryModal({
           <View style={styles.headerRow}>
             <View style={styles.headerTextCol}>
               <Text style={styles.title}>{t("foodLibraryTitle")}</Text>
-              <Text style={styles.subtitle}>{t("foodLibrarySubtitle")}</Text>
+              <Text style={styles.subtitle}>
+                {t("foodLibrarySubtitleCount", { count: results.length })}
+              </Text>
             </View>
             <Pressable
               onPress={onClose}
@@ -87,7 +145,9 @@ export function FoodLibraryModal({
             <TextInput
               value={query}
               onChangeText={setQuery}
-              placeholder={t("foodLibrarySearchPlaceholder")}
+              placeholder={t("foodLibrarySearchPlaceholderCn", {
+                count: STARTER_FOOD_LIBRARY.length,
+              })}
               placeholderTextColor={COLORS.muted}
               autoCorrect={false}
               style={styles.searchInput}
@@ -105,19 +165,19 @@ export function FoodLibraryModal({
             contentContainerStyle={styles.filterRow}
             style={styles.filterScroll}
           >
-            {(["All", ...MEAL_CATEGORIES] as const).map((cat) => {
-              const selected = cat === categoryFilter;
+            {(["All", ...FOOD_GROUPS] as const).map((grp) => {
+              const selected = grp === groupFilter;
               return (
                 <Pressable
-                  key={cat}
-                  onPress={() => setCategoryFilter(cat)}
+                  key={grp}
+                  onPress={() => setGroupFilter(grp)}
                   accessibilityRole="button"
                   style={[styles.filterChip, selected && styles.filterChipActive]}
                 >
                   <Text
                     style={[styles.filterChipText, selected && styles.filterChipTextActive]}
                   >
-                    {cat === "All" ? t("copyAllCategories") : getCategoryLabel(cat)}
+                    {grp === "All" ? t("copyAllCategories") : t(GROUP_LABEL_KEYS[grp])}
                   </Text>
                 </Pressable>
               );
@@ -125,15 +185,17 @@ export function FoodLibraryModal({
           </ScrollView>
 
           <View style={styles.portionRow}>
-            <Text style={styles.portionLabel}>{t("servingMultiplierLabel")}</Text>
             <View style={styles.portionGroup}>
               {SERVING_MULTIPLIERS.map((mult) => {
-                const active = multiplier === mult;
+                const active = portionMode === "multiplier" && multiplier === mult;
                 return (
                   <Pressable
                     key={mult}
                     accessibilityRole="button"
-                    onPress={() => setMultiplier(mult)}
+                    onPress={() => {
+                      setPortionMode("multiplier");
+                      setMultiplier(mult);
+                    }}
                     style={[styles.portionChip, active && styles.portionChipActive]}
                   >
                     <Text
@@ -147,7 +209,49 @@ export function FoodLibraryModal({
                   </Pressable>
                 );
               })}
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPortionMode("per100")}
+                style={[styles.portionChip, portionMode === "per100" && styles.portionChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.portionChipText,
+                    portionMode === "per100" && styles.portionChipTextActive,
+                  ]}
+                >
+                  100g
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => setPortionMode("custom")}
+                style={[styles.portionChip, portionMode === "custom" && styles.portionChipActive]}
+              >
+                <Text
+                  style={[
+                    styles.portionChipText,
+                    portionMode === "custom" && styles.portionChipTextActive,
+                  ]}
+                >
+                  g
+                </Text>
+              </Pressable>
             </View>
+            {portionMode === "custom" ? (
+              <View style={styles.customGramWrap}>
+                <TextInput
+                  value={customGramsInput}
+                  onChangeText={setCustomGramsInput}
+                  keyboardType="numeric"
+                  placeholder="100"
+                  placeholderTextColor={COLORS.muted}
+                  accessibilityLabel={t("foodPortionCustomLabel")}
+                  style={styles.customGramInput}
+                />
+                <Text style={styles.customGramUnit}>g</Text>
+              </View>
+            ) : null}
           </View>
 
           <FlatList
@@ -156,16 +260,27 @@ export function FoodLibraryModal({
             keyboardShouldPersistTaps="handled"
             style={styles.list}
             contentContainerStyle={styles.listContent}
+            initialNumToRender={16}
             ListEmptyComponent={<Text style={styles.emptyText}>{t("foodLibraryEmpty")}</Text>}
             renderItem={({ item }) => {
-              const catColor = CATEGORY_COLORS[item.category];
-              const scaled = scaleStarterFood(item, multiplier, language);
-              const serving = item.serving[language];
+              const { scaled, gramsArg } = resolveScaled(item);
+              const unitLabel = item.state === "drink" ? "ml" : "g";
+              const portionText =
+                portionMode === "per100"
+                  ? `100 ${unitLabel}`
+                  : portionMode === "custom"
+                    ? `${parsedCustomGrams} ${unitLabel}`
+                    : `${item.serving[language]}${multiplier !== 1 ? ` ×${multiplier}` : ""}`;
+              const proteinDensity = calculateProteinDensity(scaled.proteinG, scaled.calories);
+              const densityRating =
+                proteinDensity !== null ? classifyProteinDensity(proteinDensity) : null;
+              const stateKey = STATE_LABEL_KEYS[item.state];
+
               return (
                 <View style={styles.rowCard}>
                   <Pressable
                     onPress={() => {
-                      onSelectFood(item, multiplier);
+                      onSelectFood(item, multiplier, gramsArg);
                       onClose();
                     }}
                     accessibilityRole="button"
@@ -173,31 +288,69 @@ export function FoodLibraryModal({
                   >
                     <View style={styles.rowTop}>
                       <Text style={styles.itemName} numberOfLines={1}>
-                        {scaled.name}
+                        {item.name[language]}
                       </Text>
-                      <View style={[styles.badge, { backgroundColor: catColor.bg }]}>
-                        <Text style={[styles.badgeText, { color: catColor.text }]}>
-                          {getCategoryLabel(item.category)}
+                      {stateKey ? (
+                        <View style={styles.stateBadge}>
+                          <Text style={styles.stateBadgeText}>{t(stateKey)}</Text>
+                        </View>
+                      ) : null}
+                      <View
+                        style={[
+                          styles.sourceBadge,
+                          item.source === "CFCT-6" && styles.sourceCfct,
+                          item.source === "USDA" && styles.sourceUsda,
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.sourceBadgeText,
+                            item.source === "CFCT-6" && styles.sourceCfctText,
+                            item.source === "USDA" && styles.sourceUsdaText,
+                          ]}
+                        >
+                          {t(SOURCE_LABEL_KEYS[item.source])}
                         </Text>
                       </View>
                     </View>
+
                     <Text style={styles.itemMeta} numberOfLines={1}>
-                      {serving}
-                      {multiplier !== 1 ? ` ×${multiplier}` : ""} · {scaled.calories}{" "}
-                      {t("unitKcal")}
+                      {portionText} · {scaled.calories} {t("unitKcal")}
                     </Text>
-                    <Text style={styles.itemMacros}>
-                      {t("macroSummaryLine", {
-                        protein: scaled.proteinG,
-                        carbs: scaled.carbsG,
-                        fat: scaled.fatG,
-                      })}
-                    </Text>
+
+                    <View style={styles.macroBadgeRow}>
+                      <Text style={styles.itemMacros}>
+                        {t("macroSummaryLine", {
+                          protein: scaled.proteinG,
+                          carbs: scaled.carbsG,
+                          fat: scaled.fatG,
+                        })}
+                      </Text>
+                      {proteinDensity !== null && densityRating ? (
+                        <View
+                          style={[
+                            styles.densityPill,
+                            densityRating === "high" && styles.densityHigh,
+                            densityRating === "good" && styles.densityGood,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.densityText,
+                              densityRating === "high" && styles.densityHighText,
+                              densityRating === "good" && styles.densityGoodText,
+                            ]}
+                          >
+                            {t("proteinDensityBadge", { density: proteinDensity })}
+                          </Text>
+                        </View>
+                      ) : null}
+                    </View>
                   </Pressable>
 
                   <Pressable
                     onPress={() => {
-                      onQuickAddFood(item, multiplier);
+                      onQuickAddFood(item, multiplier, gramsArg);
                       onClose();
                     }}
                     accessibilityRole="button"
@@ -210,6 +363,8 @@ export function FoodLibraryModal({
               );
             }}
           />
+
+          <Text style={styles.sourceFooter}>{t("foodLibrarySourceFooter")}</Text>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -223,12 +378,12 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
-    height: "84%",
+    height: "88%",
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    padding: 18,
-    gap: 10,
+    padding: 16,
+    gap: 8,
     borderTopWidth: 1,
     borderColor: COLORS.border,
   },
@@ -240,7 +395,7 @@ const styles = StyleSheet.create({
   },
   headerTextCol: {
     flex: 1,
-    gap: 3,
+    gap: 2,
   },
   title: {
     fontSize: 17,
@@ -253,8 +408,8 @@ const styles = StyleSheet.create({
     fontWeight: "500",
   },
   closeBtn: {
-    width: 36,
-    height: 36,
+    width: 34,
+    height: 34,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -269,7 +424,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    minHeight: 44,
+    minHeight: 42,
     paddingHorizontal: 12,
     borderRadius: RADII.md,
     borderWidth: 1,
@@ -278,21 +433,20 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 15,
+    fontSize: 14,
     color: COLORS.text,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   filterScroll: {
     flexGrow: 0,
   },
   filterRow: {
-    gap: 8,
+    gap: 6,
     paddingVertical: 2,
   },
   filterChip: {
-    minHeight: 34,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    minHeight: 32,
+    paddingHorizontal: 11,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -305,7 +459,7 @@ const styles = StyleSheet.create({
     borderColor: COLORS.accentBorder,
   },
   filterChipText: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: "600",
     color: COLORS.muted,
   },
@@ -316,21 +470,18 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
-  },
-  portionLabel: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.muted,
+    flexWrap: "wrap",
+    gap: 6,
   },
   portionGroup: {
     flexDirection: "row",
-    gap: 6,
+    flexWrap: "wrap",
+    gap: 5,
   },
   portionChip: {
-    minWidth: 46,
-    minHeight: 32,
-    paddingHorizontal: 10,
+    minWidth: 40,
+    minHeight: 30,
+    paddingHorizontal: 8,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
@@ -343,18 +494,42 @@ const styles = StyleSheet.create({
     borderColor: COLORS.infoBorder,
   },
   portionChipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "700",
     color: COLORS.muted,
   },
   portionChipTextActive: {
     color: COLORS.infoText,
   },
+  customGramWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.infoBg,
+    borderRadius: RADII.md,
+    paddingHorizontal: 8,
+    minHeight: 30,
+  },
+  customGramInput: {
+    width: 48,
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.infoText,
+    paddingVertical: 2,
+    textAlign: "right",
+  },
+  customGramUnit: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.infoText,
+  },
   list: {
     flex: 1,
   },
   listContent: {
-    gap: 8,
+    gap: 7,
     paddingVertical: 4,
   },
   emptyText: {
@@ -386,7 +561,7 @@ const styles = StyleSheet.create({
   rowTop: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 5,
   },
   itemName: {
     flex: 1,
@@ -394,14 +569,45 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.text,
   },
-  badge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
+  stateBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: RADII.sm,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
   },
-  badgeText: {
-    fontSize: 10,
+  stateBadgeText: {
+    fontSize: 9,
     fontWeight: "700",
+    color: COLORS.muted,
+  },
+  sourceBadge: {
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: RADII.sm,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+  },
+  sourceCfct: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
+  },
+  sourceUsda: {
+    backgroundColor: COLORS.infoBg,
+    borderColor: COLORS.infoBorder,
+  },
+  sourceBadgeText: {
+    fontSize: 9,
+    fontWeight: "700",
+    color: "#92400E",
+  },
+  sourceCfctText: {
+    color: COLORS.accent,
+  },
+  sourceUsdaText: {
+    color: COLORS.infoText,
   },
   itemMeta: {
     fontSize: 12,
@@ -413,9 +619,42 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.muted,
   },
+  macroBadgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  densityPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  densityHigh: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
+  },
+  densityGood: {
+    backgroundColor: MACRO_COLORS.protein.bg,
+    borderColor: COLORS.infoBorder,
+  },
+  densityText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.muted,
+  },
+  densityHighText: {
+    color: COLORS.accent,
+  },
+  densityGoodText: {
+    color: MACRO_COLORS.protein.text,
+  },
   addBtn: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: COLORS.accentBorder,
@@ -425,5 +664,11 @@ const styles = StyleSheet.create({
   },
   addBtnPressed: {
     backgroundColor: "#D5EDE0",
+  },
+  sourceFooter: {
+    fontSize: 10,
+    color: COLORS.muted,
+    textAlign: "center",
+    paddingTop: 2,
   },
 });

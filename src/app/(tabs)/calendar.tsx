@@ -184,6 +184,16 @@ export default function CalendarScreen() {
               </Text>
             </View>
           </View>
+
+          {monthData.summary.withinBandRate !== null ? (
+            <Text style={styles.bandNote}>
+              {t("calendarWithinBandNote", {
+                days: monthData.summary.withinBandDays,
+                logged: monthData.summary.loggedDays,
+                rate: monthData.summary.withinBandRate,
+              })}
+            </Text>
+          ) : null}
         </AppCard>
 
         <AppCard style={styles.gridCard}>
@@ -429,6 +439,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: "800",
     color: COLORS.text,
+  },
+  bandNote: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.accent,
+    textAlign: "center",
   },
   gridCard: {
     paddingVertical: 10,

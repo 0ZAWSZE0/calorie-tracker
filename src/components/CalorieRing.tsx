@@ -11,6 +11,7 @@ interface CalorieRingProps {
   unit: string;
   size?: number;
   strokeWidth?: number;
+  colorOverride?: string;
 }
 
 export function CalorieRing({
@@ -21,6 +22,7 @@ export function CalorieRing({
   unit,
   size = 124,
   strokeWidth = 11,
+  colorOverride,
 }: CalorieRingProps) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -28,11 +30,13 @@ export function CalorieRing({
   const strokeDashoffset = circumference * (1 - progress);
   const center = size / 2;
 
-  const ringColor = isOver
-    ? COLORS.danger
-    : percentRaw >= 85
-      ? COLORS.warning
-      : COLORS.accent;
+  const ringColor =
+    colorOverride ??
+    (isOver
+      ? COLORS.danger
+      : percentRaw >= 85
+        ? COLORS.warning
+        : COLORS.accent);
 
   return (
     <View style={[styles.wrap, { width: size, height: size }]}>
@@ -62,7 +66,7 @@ export function CalorieRing({
         <Text style={styles.caption} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={[styles.value, isOver && styles.overValue]} numberOfLines={1}>
+        <Text style={[styles.value, isOver && !colorOverride && styles.overValue]} numberOfLines={1}>
           {Math.abs(remainingKcal)}
         </Text>
         <Text style={styles.unit}>{unit}</Text>

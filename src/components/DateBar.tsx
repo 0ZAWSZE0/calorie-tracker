@@ -2,13 +2,20 @@ import React, { useState } from "react";
 import { Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
-import { getTodayISO, isValidISODate, shiftISODate } from "../lib/date";
+import {
+  getTodayISO,
+  isFutureISODate,
+  isValidISODate,
+  shiftISODate,
+} from "../lib/date";
 
 export function DateBar() {
   const { selectedDate, setSelectedDate, t } = useTracker();
   const [modalOpen, setModalOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(selectedDate);
   const [dateError, setDateError] = useState("");
+  const todayISO = getTodayISO();
+  const isAtToday = selectedDate >= todayISO;
 
   const openPicker = () => {
     setDraftDate(selectedDate);
@@ -18,8 +25,13 @@ export function DateBar() {
 
   const applyDraftDate = () => {
     const trimmed = draftDate.trim();
+    const currentTodayISO = getTodayISO();
     if (!isValidISODate(trimmed)) {
       setDateError(t("errorWeightDateInvalid"));
+      return;
+    }
+    if (isFutureISODate(trimmed, currentTodayISO)) {
+      setDateError(t("errorDateFutureNotAllowed"));
       return;
     }
     setSelectedDate(trimmed);
@@ -47,20 +59,40 @@ export function DateBar() {
       </Pressable>
 
       <Pressable
-        onPress={() => setSelectedDate(shiftISODate(selectedDate, 1))}
+        disabled={isAtToday}
+        onPress={() => {
+          const currentTodayISO = getTodayISO();
+          const next = shiftISODate(selectedDate, 1);
+          if (!isFutureISODate(next, currentTodayISO)) {
+            setSelectedDate(next);
+          }
+        }}
         accessibilityRole="button"
+        accessibilityState={{ disabled: isAtToday }}
         accessibilityLabel={t("nextDayAria")}
-        style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.iconBtn,
+          isAtToday && styles.btnDisabled,
+          pressed && !isAtToday && styles.pressed,
+        ]}
       >
-        <Text style={styles.iconText}>›</Text>
+        <Text style={[styles.iconText, isAtToday && styles.disabledText]}>›</Text>
       </Pressable>
 
       <Pressable
+        disabled={isAtToday}
         onPress={() => setSelectedDate(getTodayISO())}
         accessibilityRole="button"
-        style={({ pressed }) => [styles.todayBtn, pressed && styles.pressed]}
+        accessibilityState={{ disabled: isAtToday }}
+        style={({ pressed }) => [
+          styles.todayBtn,
+          isAtToday && styles.btnDisabled,
+          pressed && !isAtToday && styles.pressed,
+        ]}
       >
-        <Text style={styles.todayText}>{t("todayButton")}</Text>
+        <Text style={[styles.todayText, isAtToday && styles.disabledText]}>
+          {t("todayButton")}
+        </Text>
       </Pressable>
 
       <Modal
@@ -163,6 +195,12 @@ const styles = StyleSheet.create({
   },
   pressed: {
     backgroundColor: "#E5ECE8",
+  },
+  btnDisabled: {
+    opacity: 0.45,
+  },
+  disabledText: {
+    color: COLORS.muted,
   },
   modalBackdrop: {
     flex: 1,

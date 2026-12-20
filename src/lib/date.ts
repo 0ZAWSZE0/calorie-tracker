@@ -18,6 +18,20 @@ export function isValidISODate(dateStr: unknown): dateStr is string {
   );
 }
 
+export function isFutureISODate(
+  dateStr: string,
+  todayISO: string = getTodayISO()
+): boolean {
+  return dateStr > todayISO;
+}
+
+export function clampDateToToday(
+  dateStr: string,
+  todayISO: string = getTodayISO()
+): string {
+  return dateStr > todayISO ? todayISO : dateStr;
+}
+
 export function isValidMonthKey(monthKey: unknown): monthKey is string {
   if (typeof monthKey !== "string" || !/^\d{4}-\d{2}$/.test(monthKey)) {
     return false;

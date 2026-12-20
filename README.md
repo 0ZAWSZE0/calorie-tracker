@@ -23,7 +23,7 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 - **Weight (`src/app/(tabs)/weight.tsx`):**
   - Segmented into **`Trend`** (interactive `react-native-svg` chart w/ `7d` / `30d` / `all` filters, **linearly interpolated EMA trend weight**, **Target Weight dashed line**, collapsible **Target Weight & Goal ETA** row, and **7-Day Weekly Insight + Calorie Bank** `WeeklyInsightCard`) and **`Log`** (add/edit weight form + history list)
 - **Plan (`src/app/(tabs)/plan.tsx`):**
-  - Segmented into **`Goals`** (compact **Smart Calorie Planner** summary w/ collapsible `Edit Profile` & wrapped Activity/Goal pill chips, **Adaptive TDEE Check-In** `AdaptiveTdeeCard`, and side-by-side custom calorie & water goal overrides), **`Account`** (`CloudSyncCard` — optional Supabase Auth + normalized 9-table Postgres sync with owner-only RLS), and **`Data`** (**JSON & CSV Backup Export / Import** `BackupModal` & 21-day Demo Data controls)
+  - Segmented into **`Goals`** (compact **Smart Calorie Planner** summary w/ collapsible `Edit Profile` & wrapped Activity/Goal pill chips, **Adaptive TDEE Check-In** `AdaptiveTdeeCard`, and side-by-side custom calorie & water goal overrides), **`Account`** (`CloudSyncCard` — optional Supabase Auth + normalized 9-table Postgres sync with owner-only RLS), and **`Data`** (**JSON & CSV Backup Export / Import** `BackupModal`, **App Updates** `UpdateCheckCard` combining `expo-updates` OTA + remote version check, & 21-day Demo Data controls)
 
 ## Product Roadmap (Implemented vs. Unimplemented)
 
@@ -37,7 +37,7 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 - [x] **Recent & Starred Favorite Foods (`P0`)** — Star toggle on meals and horizontal `Quick Add` chips pinning `★` favorites first, followed by deduplicated recent items.
 - [x] **In-Place Meal Editing (`P0`)** — Tap any logged meal entry to edit its name, calories, or category (or delete it) in `MealEditorModal`.
 - [x] **Copy Meal from Yesterday / Copy Yesterday (`P0`)** — One-tap `Copy All` shortcut or interactive picker sheet (`CopyYesterdayModal`) with category filters and duplicate checks.
-- [x] **Built-in Starter Food Calorie Reference Library (`P1`)** — Searchable bilingual (`en` / `zh-CN`) catalog of 40 common foods (`FoodLibraryModal`) with serving estimates, macros, fill-form tap, and one-tap `+` logging.
+- [x] **Built-in Chinese Food Calorie Database (`151` Foods, `P1`)** — Bilingual (`en` / `zh-CN`) + **Pinyin-searchable** database (`src/lib/foodDatabase.ts`) modeled on Chinese dietary habits across 6 food groups (`Grains`, `Protein`, `Veggies`, `Fruits`, `Dishes`, `Nuts & Drinks`) with **raw/cooked state labels**, transparent source tags (**《中国食物成分表（标准版 第6版）》 `CFCT-6`**, **`USDA`**, and **`EST-DISH`** recipe estimates), `0.5×–2×` multipliers, **`100 g` table view**, and **custom `g/ml` scaling**.
 - [x] **Optional Macronutrient Tracking (`P1`)** — Suggested daily protein/carbs/fat targets in `Plan`, macro progress bars on `Today`, and optional gram inputs in logging & `MealEditorModal`.
 - [x] **JSON & CSV Backup Export / Import (`P1`)** — Export full JSON backups or Meals/Weights CSV (share & Web download), and validate/restore pasted JSON backups in `BackupModal`.
 - [x] **Calorie × Weight Weekly Insight Card (`P2`)** — 7-day average calorie intake paired with recent weight trend and goal-aware feedback (canonical home on `Weight` → `Trend`).
@@ -50,6 +50,8 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 - [x] **Intermittent Fasting Timer (`14:10 / 16:8 / 18:6 / 20:4`)** — Live-updating fasting progress card with target end time and completed-fast count on `Today` (inspired by MyFitnessPal & Boohee).
 - [x] **7-Day Calorie Bank** — Tracks net calories vs. logged-day budget inside `WeeklyInsightCard` to encourage weekly flexibility (inspired by Lose It!).
 - [x] **Compact Progressive-Disclosure Layout Redesign** — Streamlined all 4 tabs using shared bottom sheets (`SheetModal`, `AddMealModal`), a 3-tile Habit Strip, grouped meal categories, a single-viewport Calendar, and segmented sub-tabs on `Weight` (`Trend` / `Log`) and `Plan` (`Goals` / `Account` / `Data`).
+- [x] **App Update Checker (`expo-updates` + Remote Release Check)** — Added `UpdateCheckCard` in `Plan → Data` and `UpdateProvider` auto-checks (on launch & foreground resume with a 6h cooldown), popping up `MajorUpdateModal` only for major version updates while keeping minor/patch/OTA updates silent (`src/lib/appUpdates.ts`, `src/lib/updateChecker.ts`, `src/context/UpdateContext.tsx`).
+- [x] **NoGymLab Trial Insights (Dual-Lens Ring, Protein Density, Undo Toast, Label Check, ±10% Adherence & Share Card)** — Tappable `CalorieRing` (`kcal ⇄ P`), `g/100kcal` density badges in `FoodLibraryModal`, stacked meal spread bar, `Undo` toast on add/delete/combo/copy, live macro-calorie sanity check inside `AddMealModal`, `Within ±10% of goal` Calendar KPI, and `ShareDayModal` (`data:` URL PNG export on Web + native text share).
 
 #### Not Yet Implemented
 - None — all planned product features are complete! Next focus is commercial architecture & backend sync below.
@@ -69,9 +71,9 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 ## Project Structure
 
 - `src/app/` — Expo Router layouts and 4 bottom-tab screens
-- `src/components/` — Reusable mobile UI components (`SheetModal`, `AddMealModal`, `CalorieRing`, `DateBar`, `QuickFoodChips`, `CopyYesterdayModal`, `FoodLibraryModal`, `MealCombosModal`, `MealEditorModal`, `BackupModal`, `CloudSyncCard`, `WaterTrackerCard`, `ExerciseCard`, `FastingCard`, `AdaptiveTdeeCard`, `WeeklyInsightCard`, `WeightTrendChart`, `LanguageToggle`)
-- `src/context/` — `TrackerContext` state & persistence orchestration
-- `src/lib/` — Pure TypeScript domain modules (`i18n.ts`, `planner.ts`, `adaptiveTdee.ts`, `macros.ts`, `water.ts`, `exercise.ts`, `fasting.ts`, `mealTemplates.ts`, `insights.ts`, `foodLibrary.ts`, `backup.ts`, `supabase.ts`, `cloudSync.ts`, `weight.ts`, `calendar.ts`, `recents.ts`, `copyMeals.ts`, `sampleData.ts`, `storage.ts`, `date.ts`)
+- `src/components/` — Reusable mobile UI components (`SheetModal`, `AddMealModal`, `ShareDayModal`, `MajorUpdateModal`, `CalorieRing`, `DateBar`, `QuickFoodChips`, `CopyYesterdayModal`, `FoodLibraryModal`, `MealCombosModal`, `MealEditorModal`, `BackupModal`, `CloudSyncCard`, `UpdateCheckCard`, `WaterTrackerCard`, `ExerciseCard`, `FastingCard`, `AdaptiveTdeeCard`, `WeeklyInsightCard`, `WeightTrendChart`, `LanguageToggle`)
+- `src/context/` — `TrackerContext` & `UpdateContext` state, persistence, and automatic update orchestration
+- `src/lib/` — Pure TypeScript domain modules (`i18n.ts`, `planner.ts`, `adaptiveTdee.ts`, `macros.ts`, `water.ts`, `exercise.ts`, `fasting.ts`, `mealTemplates.ts`, `insights.ts`, `foodDatabase.ts`, `foodLibrary.ts`, `backup.ts`, `appUpdates.ts`, `updateChecker.ts`, `supabase.ts`, `cloudSync.ts`, `weight.ts`, `calendar.ts`, `recents.ts`, `copyMeals.ts`, `sampleData.ts`, `storage.ts`, `date.ts`)
 - `supabase/migrations/` — Version-controlled Postgres schema & RLS migrations
 - `src/types/` — Shared TypeScript interfaces
 - `tests/` — Automated domain unit tests (`npm test`)
@@ -93,4 +95,10 @@ npm test
 npx expo-doctor
 ```
 
-> Note: The earlier vanilla HTML/CSS/JS prototype is preserved in Git on the `web-prototype` branch.
+## Git Workflow
+
+- **`development`** — Active working branch for ongoing features and fixes. Verified changes are committed and pushed here by default.
+- **`main`** — Stable release branch, updated by merging or fast-forwarding verified commits from `development`.
+- **`web-prototype`** — Archived snapshot of the earlier vanilla HTML/CSS/JS prototype.
+
+> Repository rules for AI coding agents are documented in `AGENTS.md`.

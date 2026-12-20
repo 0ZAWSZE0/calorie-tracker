@@ -11,6 +11,7 @@ import { FastingCard } from "../../components/FastingCard";
 import { FoodLibraryModal } from "../../components/FoodLibraryModal";
 import { MealCombosModal } from "../../components/MealCombosModal";
 import { MealEditorModal } from "../../components/MealEditorModal";
+import { ShareDayModal } from "../../components/ShareDayModal";
 import { SheetModal } from "../../components/SheetModal";
 import { WaterTrackerCard } from "../../components/WaterTrackerCard";
 import {
@@ -26,8 +27,13 @@ import { confirmAction } from "../../lib/confirm";
 import { getPreviousDayMealsSummary } from "../../lib/copyMeals";
 import { sumDayExerciseCalories } from "../../lib/exercise";
 import { calculateFastingProgress, formatDurationHM } from "../../lib/fasting";
-import { scaleStarterFood, type StarterFoodItem } from "../../lib/foodLibrary";
-import { calculateMacroTargets, hasMacroValues, sumDayMacros } from "../../lib/macros";
+import { scaleFoodByGrams, scaleStarterFood, type StarterFoodItem } from "../../lib/foodLibrary";
+import {
+  calculateMacroTargets,
+  calculateProteinDensity,
+  hasMacroValues,
+  sumDayMacros,
+} from "../../lib/macros";
 import { buildQuickFoodSuggestions } from "../../lib/recents";
 import { getWaterSummary, WATER_STEP_ML } from "../../lib/water";
 import {
@@ -39,6 +45,11 @@ import {
 } from "../../types/tracker";
 
 type HabitSheetKey = "water" | "exercise" | "fasting" | null;
+type RingLens = "calories" | "protein";
+interface UndoToastState {
+  text: string;
+  onUndo?: () => void;
+}
 
 export default function TodayScreen() {
   const {
@@ -60,7 +71,9 @@ export default function TodayScreen() {
     t,
   } = useTracker();
 
-  const [actionStatusText, setActionStatusText] = useState("");
+  const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
+  const [ringLens, setRingLens] = useState<RingLens>("calories");
+  const [showShareModal, setShowShareModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<MealEntry | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
   const [addMealCategory, setAddMealCategory] = useState<MealCategory>("Breakfast");
@@ -74,8 +87,14 @@ export default function TodayScreen() {
   const isFastingActive = Boolean(state.fastingState.startedAt);
 
   useEffect(() => {
-    setActionStatusText("");
+    setUndoToast(null);
   }, [selectedDate]);
+
+  useEffect(() => {
+    if (!undoToast) return;
+    const timer = setTimeout(() => setUndoToast(null), 6000);
+    return () => clearTimeout(timer);
+  }, [undoToast]);
 
   useEffect(() => {
     if (!isFastingActive) return;
@@ -107,6 +126,20 @@ export default function TodayScreen() {
   const isOver = diff < 0;
   const rawPercent =
     effectiveBudget > 0 ? Math.max(0, Math.round((consumed / effectiveBudget) * 100)) : 0;
+  const proteinRemaining = Math.max(0, Math.round(macroTargets.proteinG - dayMacros.proteinG));
+  const proteinMet = dayMacros.proteinG >= macroTargets.proteinG;
+  const proteinPercent =
+    macroTargets.proteinG > 0
+      ? Math.max(0, Math.round((dayMacros.proteinG / macroTargets.proteinG) * 100))
+      : 0;
+  const proteinDensity = useMemo(
+    () =>
+      calculateProteinDensity(
+        dayMacros.hasAnyMacros ? dayMacros.proteinG : undefined,
+        consumed
+      ),
+    [dayMacros.hasAnyMacros, dayMacros.proteinG, consumed]
+  );
 
   const waterSummary = useMemo(
     () => getWaterSummary(state.waterMlByDate[selectedDate] ?? 0, state.waterGoalMl),
@@ -167,20 +200,31 @@ export default function TodayScreen() {
   const handleAddMealFromSheet = (
     payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
   ) => {
-    addMeal({
+    const created = addMeal({
       ...payload,
       date: selectedDate,
     });
-    setActionStatusText(
-      t("quickAddAddedStatus", {
+    setUndoToast({
+      text: t("quickAddAddedStatus", {
         name: payload.name,
         calories: payload.calories,
-      })
-    );
+      }),
+      onUndo: () => {
+        deleteMeal(selectedDate, created.id);
+        setUndoToast(null);
+      },
+    });
   };
 
-  const handleSelectLibraryFood = (item: StarterFoodItem, multiplier: number) => {
-    const scaled = scaleStarterFood(item, multiplier, language);
+  const handleSelectLibraryFood = (
+    item: StarterFoodItem,
+    multiplier: number,
+    customGrams?: number
+  ) => {
+    const scaled =
+      typeof customGrams === "number"
+        ? scaleFoodByGrams(item, customGrams, language)
+        : scaleStarterFood(item, multiplier, language);
     setAddMealCategory(item.category);
     setAddMealPrefill({
       name: scaled.name,
@@ -193,9 +237,16 @@ export default function TodayScreen() {
     setShowAddMeal(true);
   };
 
-  const handleQuickAddLibraryFood = (item: StarterFoodItem, multiplier: number) => {
-    const scaled = scaleStarterFood(item, multiplier, language);
-    addMeal({
+  const handleQuickAddLibraryFood = (
+    item: StarterFoodItem,
+    multiplier: number,
+    customGrams?: number
+  ) => {
+    const scaled =
+      typeof customGrams === "number"
+        ? scaleFoodByGrams(item, customGrams, language)
+        : scaleStarterFood(item, multiplier, language);
+    const created = addMeal({
       name: scaled.name,
       calories: scaled.calories,
       category: item.category,
@@ -204,18 +255,47 @@ export default function TodayScreen() {
       carbsG: scaled.carbsG,
       fatG: scaled.fatG,
     });
-    setActionStatusText(
-      t("quickAddAddedStatus", { name: scaled.name, calories: scaled.calories })
-    );
+    setUndoToast({
+      text: t("quickAddAddedStatus", { name: scaled.name, calories: scaled.calories }),
+      onUndo: () => {
+        deleteMeal(selectedDate, created.id);
+        setUndoToast(null);
+      },
+    });
+  };
+
+  const handleDeleteMealWithUndo = (entry: MealEntry) => {
+    deleteMeal(selectedDate, entry.id);
+    setUndoToast({
+      text: t("deletedMealStatus", { name: entry.name, calories: entry.calories }),
+      onUndo: () => {
+        addMeal({
+          name: entry.name,
+          calories: entry.calories,
+          category: entry.category,
+          date: selectedDate,
+          proteinG: entry.proteinG,
+          carbsG: entry.carbsG,
+          fatG: entry.fatG,
+        });
+        setUndoToast(null);
+      },
+    });
   };
 
   const handleLogCombo = (combo: SavedMealCombo) => {
     const added = logMealCombo(combo, selectedDate);
     if (added.length === 0) return;
     const totalCalories = sumDayCalories(added);
-    setActionStatusText(
-      t("combosLoggedStatus", { name: combo.name, calories: totalCalories })
-    );
+    setUndoToast({
+      text: t("combosLoggedStatus", { name: combo.name, calories: totalCalories }),
+      onUndo: () => {
+        for (const item of added) {
+          deleteMeal(selectedDate, item.id);
+        }
+        setUndoToast(null);
+      },
+    });
   };
 
   const handleCopyMeals = (selected: MealEntry[]) => {
@@ -223,18 +303,25 @@ export default function TodayScreen() {
     if (copied.length === 0) return;
 
     const totalCalories = sumDayCalories(copied);
-    setActionStatusText(
-      copied.length === 1
-        ? t("copyMealsSuccessOne", {
-            calories: totalCalories,
-            date: yesterdaySummary.sourceDate,
-          })
-        : t("copyMealsSuccessMany", {
-            count: copied.length,
-            calories: totalCalories,
-            date: yesterdaySummary.sourceDate,
-          })
-    );
+    setUndoToast({
+      text:
+        copied.length === 1
+          ? t("copyMealsSuccessOne", {
+              calories: totalCalories,
+              date: yesterdaySummary.sourceDate,
+            })
+          : t("copyMealsSuccessMany", {
+              count: copied.length,
+              calories: totalCalories,
+              date: yesterdaySummary.sourceDate,
+            }),
+      onUndo: () => {
+        for (const item of copied) {
+          deleteMeal(selectedDate, item.id);
+        }
+        setUndoToast(null);
+      },
+    });
   };
 
   const handleClearDay = async () => {
@@ -294,13 +381,38 @@ export default function TodayScreen() {
 
           <AppCard style={styles.heroCard}>
             <View style={styles.ringHeroRow}>
-              <CalorieRing
-                remainingKcal={diff}
-                percentRaw={rawPercent}
-                isOver={isOver}
-                label={t(isOver ? "ringOverLabel" : "ringRemainingLabel")}
-                unit={t("unitKcal")}
-              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t("ringLensToggleAria")}
+                onPress={() =>
+                  setRingLens((prev) => (prev === "calories" ? "protein" : "calories"))
+                }
+                style={styles.ringTapWrap}
+              >
+                {ringLens === "calories" ? (
+                  <CalorieRing
+                    remainingKcal={diff}
+                    percentRaw={rawPercent}
+                    isOver={isOver}
+                    label={t(isOver ? "ringOverLabel" : "ringRemainingLabel")}
+                    unit={t("unitKcal")}
+                  />
+                ) : (
+                  <CalorieRing
+                    remainingKcal={proteinMet ? Math.round(dayMacros.proteinG) : proteinRemaining}
+                    percentRaw={proteinPercent}
+                    isOver={false}
+                    colorOverride={MACRO_COLORS.protein.bar}
+                    label={t(proteinMet ? "ringProteinMetLabel" : "ringProteinLabel")}
+                    unit="g"
+                  />
+                )}
+                <View style={styles.lensPill}>
+                  <Text style={styles.lensPillText}>
+                    {ringLens === "calories" ? "kcal ⇄ P" : "P ⇄ kcal"}
+                  </Text>
+                </View>
+              </Pressable>
 
               <View style={styles.ringBreakdownCol}>
                 <View style={styles.breakdownRow}>
@@ -334,8 +446,49 @@ export default function TodayScreen() {
                     {netCalories} {t("unitKcal")}
                   </Text>
                 </View>
+                {proteinDensity !== null ? (
+                  <View style={styles.densityMetaRow}>
+                    <Text style={styles.densityMetaText}>
+                      {t("ringProteinDensity", { density: proteinDensity })}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </View>
+
+            {consumed > 0 ? (
+              <View style={styles.spreadWrap}>
+                <View style={styles.spreadTrack}>
+                  {MEAL_CATEGORIES.filter((cat) => categoryTotals[cat] > 0).map((cat) => (
+                    <View
+                      key={cat}
+                      style={[
+                        styles.spreadSegment,
+                        {
+                          flex: categoryTotals[cat],
+                          backgroundColor: CATEGORY_COLORS[cat].text,
+                        },
+                      ]}
+                    />
+                  ))}
+                </View>
+                <View style={styles.spreadLegend}>
+                  {MEAL_CATEGORIES.filter((cat) => categoryTotals[cat] > 0).map((cat) => (
+                    <View key={cat} style={styles.spreadLegendItem}>
+                      <View
+                        style={[
+                          styles.spreadDot,
+                          { backgroundColor: CATEGORY_COLORS[cat].text },
+                        ]}
+                      />
+                      <Text style={styles.spreadLegendText}>
+                        {getCategoryLabel(cat)} {categoryTotals[cat]}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ) : null}
 
             {dayMacros.hasAnyMacros ? (
               <View style={styles.macroSummaryRow}>
@@ -550,9 +703,20 @@ export default function TodayScreen() {
             ) : null}
           </View>
 
-          {actionStatusText ? (
-            <View style={styles.quickToast}>
-              <Text style={styles.quickToastText}>{actionStatusText}</Text>
+          {undoToast ? (
+            <View style={styles.undoToast}>
+              <Text style={styles.undoToastText} numberOfLines={2}>
+                {undoToast.text}
+              </Text>
+              {undoToast.onUndo ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={undoToast.onUndo}
+                  style={({ pressed }) => [styles.undoBtn, pressed && styles.undoBtnPressed]}
+                >
+                  <Text style={styles.undoBtnText}>{t("undoButton")}</Text>
+                </Pressable>
+              ) : null}
             </View>
           ) : null}
 
@@ -563,13 +727,23 @@ export default function TodayScreen() {
                 {entries.length > 0 ? <Text style={styles.editHint}>{t("editHint")}</Text> : null}
               </View>
               {entries.length > 0 ? (
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void handleClearDay()}
-                  style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
-                >
-                  <Text style={styles.clearBtnText}>{t("clearDayButton")}</Text>
-                </Pressable>
+                <View style={styles.mealHeaderBtns}>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("shareDayButton")}
+                    onPress={() => setShowShareModal(true)}
+                    style={({ pressed }) => [styles.shareBtn, pressed && styles.clearBtnPressed]}
+                  >
+                    <Ionicons name="share-outline" size={16} color={COLORS.accent} />
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void handleClearDay()}
+                    style={({ pressed }) => [styles.clearBtn, pressed && styles.clearBtnPressed]}
+                  >
+                    <Text style={styles.clearBtnText}>{t("clearDayButton")}</Text>
+                  </Pressable>
+                </View>
               ) : null}
             </View>
 
@@ -668,7 +842,7 @@ export default function TodayScreen() {
                                 </Pressable>
 
                                 <Pressable
-                                  onPress={() => deleteMeal(selectedDate, entry.id)}
+                                  onPress={() => handleDeleteMealWithUndo(entry)}
                                   accessibilityRole="button"
                                   accessibilityLabel={t("deleteEntryAria", { name: entry.name })}
                                   style={styles.iconActionBtn}
@@ -742,6 +916,17 @@ export default function TodayScreen() {
         currentEntries={entries}
         onClose={() => setShowCombosModal(false)}
         onLogCombo={handleLogCombo}
+      />
+
+      <ShareDayModal
+        visible={showShareModal}
+        date={selectedDate}
+        consumed={consumed}
+        burned={burned}
+        goal={dayGoal}
+        macros={dayMacros}
+        entries={entries}
+        onClose={() => setShowShareModal(false)}
       />
     </View>
   );
@@ -817,6 +1002,66 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 14,
+  },
+  ringTapWrap: {
+    alignItems: "center",
+    gap: 4,
+  },
+  lensPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  lensPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.muted,
+  },
+  densityMetaRow: {
+    alignItems: "flex-end",
+  },
+  densityMetaText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: MACRO_COLORS.protein.text,
+  },
+  spreadWrap: {
+    marginTop: 10,
+    gap: 5,
+  },
+  spreadTrack: {
+    flexDirection: "row",
+    height: 6,
+    borderRadius: RADII.pill,
+    overflow: "hidden",
+    backgroundColor: COLORS.trackBg,
+    gap: 2,
+  },
+  spreadSegment: {
+    height: "100%",
+  },
+  spreadLegend: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  spreadLegendItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  spreadDot: {
+    width: 6,
+    height: 6,
+    borderRadius: RADII.pill,
+  },
+  spreadLegendText: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: COLORS.muted,
   },
   ringBreakdownCol: {
     flex: 1,
@@ -1023,18 +1268,54 @@ const styles = StyleSheet.create({
     fontWeight: "600",
     color: COLORS.text,
   },
-  quickToast: {
-    paddingHorizontal: 10,
-    paddingVertical: 7,
+  undoToast: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accentSoft,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: "#1B2420",
   },
-  quickToastText: {
+  undoToastText: {
+    flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: "#FFFFFF",
+  },
+  undoBtn: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: RADII.sm,
+    backgroundColor: "#26332D",
+    borderWidth: 1,
+    borderColor: "#6EE7B7",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  undoBtnPressed: {
+    opacity: 0.8,
+  },
+  undoBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#6EE7B7",
+  },
+  mealHeaderBtns: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  shareBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: RADII.sm,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    justifyContent: "center",
+    alignItems: "center",
   },
   mealsCard: {
     paddingVertical: 10,

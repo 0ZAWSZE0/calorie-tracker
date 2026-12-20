@@ -11,6 +11,7 @@ import { AdaptiveTdeeCard } from "../../components/AdaptiveTdeeCard";
 import { AppCard } from "../../components/AppCard";
 import { BackupModal, type BackupModalMode } from "../../components/BackupModal";
 import { CloudSyncCard } from "../../components/CloudSyncCard";
+import { UpdateCheckCard } from "../../components/UpdateCheckCard";
 import { COLORS, MACRO_COLORS, RADII } from "../../constants/theme";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
 import type { BackupSummary } from "../../lib/backup";
@@ -623,6 +624,8 @@ export default function PlanScreen() {
                 </View>
               ) : null}
             </AppCard>
+
+            <UpdateCheckCard />
 
             <AppCard style={styles.compactCard}>
               <Text style={styles.heading}>{t("demoDataHeading")}</Text>

@@ -3,8 +3,10 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { MajorUpdateModal } from "../components/MajorUpdateModal";
 import { COLORS } from "../constants/theme";
 import { TrackerProvider, useTracker } from "../context/TrackerContext";
+import { UpdateProvider } from "../context/UpdateContext";
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -22,7 +24,7 @@ function RootNavigator() {
   }
 
   return (
-    <>
+    <UpdateProvider>
       <StatusBar style="dark" />
       <Stack
         screenOptions={{
@@ -31,7 +33,8 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       </Stack>
-    </>
+      <MajorUpdateModal />
+    </UpdateProvider>
   );
 }
 

@@ -2,12 +2,30 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { estimateAdaptiveTdee } from "../src/lib/adaptiveTdee";
 import {
+  AUTO_UPDATE_CHECK_COOLDOWN_MS,
+  checkRemoteVersion,
+  classifyVersionUpdate,
+  compareSemver,
+  DEFAULT_RELEASES_PAGE_URL,
+  isSafeHttpUrl,
+  isVersionNewer,
+  parseSemver,
+  shouldPromptForUpdate,
+  shouldRunAutoCheck,
+  validateRemoteVersionPayload,
+} from "../src/lib/appUpdates";
+import {
   parseBackupJson,
   serializeBackupJson,
   serializeMealsCsv,
   serializeWeightsCsv,
 } from "../src/lib/backup";
-import { buildMonthCalendar, calculateLoggingStreak, resolveDayGoal } from "../src/lib/calendar";
+import {
+  buildMonthCalendar,
+  calculateLoggingStreak,
+  isWithinToleranceBand,
+  resolveDayGoal,
+} from "../src/lib/calendar";
 import { rowsToTrackerState, trackerStateToRows } from "../src/lib/cloudSync";
 import {
   buildTargetMealSignatureSet,
@@ -15,7 +33,7 @@ import {
   getPreviousDayMealsSummary,
   hasAllCopiedMeals,
 } from "../src/lib/copyMeals";
-import { shiftISODate, shiftMonthKey } from "../src/lib/date";
+import { clampDateToToday, isFutureISODate, shiftISODate, shiftMonthKey } from "../src/lib/date";
 import {
   estimateExerciseCalories,
   sanitizeExerciseByDate,
@@ -27,11 +45,20 @@ import {
   formatDurationHM,
   sanitizeFastingState,
 } from "../src/lib/fasting";
-import { scaleStarterFood, searchFoodLibrary, STARTER_FOOD_LIBRARY } from "../src/lib/foodLibrary";
+import {
+  FOOD_GROUPS,
+  scaleFoodByGrams,
+  scaleStarterFood,
+  searchFoodLibrary,
+  STARTER_FOOD_LIBRARY,
+} from "../src/lib/foodLibrary";
 import { detectInitialLanguage, TRANSLATIONS, translate } from "../src/lib/i18n";
 import { calculateWeeklyInsight } from "../src/lib/insights";
 import {
+  analyzeNutritionLabel,
   calculateMacroTargets,
+  calculateProteinDensity,
+  classifyProteinDensity,
   parseMacroInputs,
   sanitizeOptionalMacros,
   sumDayMacros,
@@ -511,14 +538,14 @@ test("food library portion scaling multiplies calories and macros cleanly", () =
 
   const half = scaleStarterFood(rice, 0.5, "en");
   assert.equal(half.name, "Steamed white rice ×0.5");
-  assert.equal(half.calories, 130);
-  assert.equal(half.proteinG, 2.5);
-  assert.equal(half.carbsG, 28.5);
+  assert.equal(half.calories, 87);
+  assert.equal(half.proteinG, 2);
+  assert.equal(half.carbsG, 19.4);
   assert.equal(half.fatG, 0.3);
 
   const single = scaleStarterFood(rice, 1, "zh-CN");
-  assert.equal(single.name, "白米饭");
-  assert.equal(single.calories, 260);
+  assert.equal(single.name, "白米饭（蒸）");
+  assert.equal(single.calories, 174);
 });
 
 test("weight moving average, goal projection, and target line geometry work cleanly", () => {
@@ -678,4 +705,196 @@ test("cloud sync row mapping round-trips all 9 normalized tables cleanly", () =>
   );
   assert.equal(restored.state.waterMlByDate["2026-12-19"], 1250);
   assert.equal(restored.state.exerciseByDate["2026-12-19"][0].caloriesBurned, 130);
+});
+
+test("app update helpers compare semver, validate payloads, and handle fetch responses", async () => {
+  assert.deepEqual(parseSemver("v1.2.3"), [1, 2, 3]);
+  assert.deepEqual(parseSemver("2.4"), [2, 4, 0]);
+  assert.equal(parseSemver("not-a-version"), null);
+  assert.equal(compareSemver("1.0.0", "1.0.1"), -1);
+  assert.equal(compareSemver("1.2.0", "v1.2"), 0);
+  assert.equal(compareSemver("2.0.0", "1.9.9"), 1);
+  assert.equal(isVersionNewer("1.1.0", "1.0.9"), true);
+  assert.equal(isVersionNewer("1.0.0", "1.0.0"), false);
+  assert.equal(isSafeHttpUrl("https://github.com/0ZAWSZE0/calorie-tracker"), true);
+  assert.equal(isSafeHttpUrl("javascript:alert(1)"), false);
+
+  const gh = validateRemoteVersionPayload({
+    tag_name: "v1.3.0",
+    html_url: "https://github.com/0ZAWSZE0/calorie-tracker/releases/tag/v1.3.0",
+    body: "Bug fixes",
+    published_at: "2026-12-19T00:00:00Z",
+  });
+  assert.ok(gh);
+  assert.equal(gh.source, "github");
+  assert.equal(gh.version, "1.3.0");
+
+  const manifest = validateRemoteVersionPayload({
+    version: "2.0.0",
+    url: "javascript:alert(1)",
+    notes: "Major release",
+  });
+  assert.ok(manifest);
+  assert.equal(manifest.source, "manifest");
+  assert.equal(manifest.url, DEFAULT_RELEASES_PAGE_URL);
+  assert.equal(validateRemoteVersionPayload({ foo: "bar" }), null);
+
+  const newer = await checkRemoteVersion({
+    currentVersion: "1.0.0",
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: "v1.2.0",
+          html_url: "https://github.com/0ZAWSZE0/calorie-tracker/releases/tag/v1.2.0",
+          body: "New features",
+        }),
+        { status: 200 }
+      ),
+  });
+  assert.equal(newer.status, "releaseAvailable");
+  if (newer.status === "releaseAvailable") {
+    assert.equal(newer.latestVersion, "1.2.0");
+    assert.equal(newer.severity, "minor");
+  }
+  assert.equal(shouldPromptForUpdate(newer), false);
+
+  const major = await checkRemoteVersion({
+    currentVersion: "1.0.0",
+    fetchImpl: async () =>
+      new Response(
+        JSON.stringify({
+          tag_name: "v2.0.0",
+          html_url: "https://github.com/0ZAWSZE0/calorie-tracker/releases/tag/v2.0.0",
+          body: "Major redesign",
+        }),
+        { status: 200 }
+      ),
+  });
+  assert.equal(major.status, "releaseAvailable");
+  if (major.status === "releaseAvailable") {
+    assert.equal(major.severity, "major");
+  }
+  assert.equal(shouldPromptForUpdate(major), true);
+
+  assert.equal(classifyVersionUpdate("1.0.0", "2.0.0"), "major");
+  assert.equal(classifyVersionUpdate("1.0.0", "1.3.0"), "minor");
+  assert.equal(classifyVersionUpdate("1.0.0", "1.0.5"), "patch");
+  assert.equal(classifyVersionUpdate("1.2.0", "1.2.0"), "none");
+  assert.equal(classifyVersionUpdate("2.0.0", "1.9.9"), "none");
+  assert.equal(shouldPromptForUpdate({ status: "otaAvailable", currentVersion: "1.0.0" }), false);
+  assert.equal(shouldRunAutoCheck(null, 1000), true);
+  assert.equal(shouldRunAutoCheck(1000, 1000 + AUTO_UPDATE_CHECK_COOLDOWN_MS - 1), false);
+  assert.equal(shouldRunAutoCheck(1000, 1000 + AUTO_UPDATE_CHECK_COOLDOWN_MS), true);
+
+  const same = await checkRemoteVersion({
+    currentVersion: "1.2.0",
+    fetchImpl: async () =>
+      new Response(JSON.stringify({ version: "1.2.0", url: "https://example.com" }), {
+        status: 200,
+      }),
+  });
+  assert.equal(same.status, "upToDate");
+
+  const noRelease = await checkRemoteVersion({
+    currentVersion: "1.0.0",
+    fetchImpl: async () => new Response("Not Found", { status: 404 }),
+  });
+  assert.equal(noRelease.status, "noRelease");
+
+  const httpErr = await checkRemoteVersion({
+    currentVersion: "1.0.0",
+    fetchImpl: async () => new Response("Error", { status: 500 }),
+  });
+  assert.equal(httpErr.status, "error");
+});
+
+test("date helpers reject and clamp future ISO dates at today", () => {
+  assert.equal(isFutureISODate("2026-12-21", "2026-12-20"), true);
+  assert.equal(isFutureISODate("2026-12-20", "2026-12-20"), false);
+  assert.equal(isFutureISODate("2026-12-19", "2026-12-20"), false);
+  assert.equal(clampDateToToday("2026-12-25", "2026-12-20"), "2026-12-20");
+  assert.equal(clampDateToToday("2026-12-20", "2026-12-20"), "2026-12-20");
+  assert.equal(clampDateToToday("2026-12-15", "2026-12-20"), "2026-12-15");
+});
+
+test("protein density, nutrition label check, and ±10% calendar adherence work cleanly", () => {
+  assert.equal(calculateProteinDensity(26.7, 142), 18.8);
+  assert.equal(calculateProteinDensity(undefined, 200), null);
+  assert.equal(calculateProteinDensity(10, 0), null);
+  assert.equal(classifyProteinDensity(12), "high");
+  assert.equal(classifyProteinDensity(6.5), "good");
+  assert.equal(classifyProteinDensity(2), "low");
+
+  const balanced = analyzeNutritionLabel(300, { proteinG: 25, carbsG: 30, fatG: 9 });
+  assert.equal(balanced.macroCalories, 301);
+  assert.equal(balanced.isMismatch, false);
+  assert.equal(balanced.proteinRating, "good");
+
+  const mismatch = analyzeNutritionLabel(200, { proteinG: 30, carbsG: 40, fatG: 15 });
+  assert.equal(mismatch.macroCalories, 415);
+  assert.equal(mismatch.isMismatch, true);
+  assert.equal(mismatch.proteinRating, "high");
+
+  assert.equal(isWithinToleranceBand(1950, 2000), true);
+  assert.equal(isWithinToleranceBand(2180, 2000), true);
+  assert.equal(isWithinToleranceBand(2250, 2000), false);
+  assert.equal(isWithinToleranceBand(1700, 2000), false);
+
+  const cal = buildMonthCalendar(
+    "2026-12",
+    {
+      "2026-12-19": [{ id: "1", name: "A", calories: 2050, category: "Lunch", createdAt: "" }],
+      "2026-12-20": [{ id: "2", name: "B", calories: 2400, category: "Dinner", createdAt: "" }],
+    },
+    {},
+    2000,
+    "2026-12-20"
+  );
+  assert.equal(cal.summary.withinBandDays, 1);
+  assert.equal(cal.summary.withinBandRate, 50);
+});
+
+test("Chinese food database has valid unique entries, sources, pinyin search, and gram scaling", () => {
+  assert.ok(STARTER_FOOD_LIBRARY.length >= 150, `Expected 150+ foods, got ${STARTER_FOOD_LIBRARY.length}`);
+
+  const ids = new Set<string>();
+  const validSources = new Set(["CFCT-6", "USDA", "EST-DISH"]);
+  const validStates = new Set(["raw", "cooked", "dish", "drink", "ready"]);
+  const validGroups = new Set(FOOD_GROUPS);
+
+  for (const item of STARTER_FOOD_LIBRARY) {
+    assert.ok(!ids.has(item.id), `Duplicate id: ${item.id}`);
+    ids.add(item.id);
+    assert.ok(item.name.en.trim().length > 0 && item.name["zh-CN"].trim().length > 0);
+    assert.ok(item.serving.en.trim().length > 0 && item.serving["zh-CN"].trim().length > 0);
+    assert.ok(validSources.has(item.source), `Invalid source on ${item.id}: ${item.source}`);
+    assert.ok(validStates.has(item.state), `Invalid state on ${item.id}: ${item.state}`);
+    assert.ok(validGroups.has(item.group), `Invalid group on ${item.id}: ${item.group}`);
+    assert.ok(item.defaultServingG > 0, `Invalid defaultServingG on ${item.id}`);
+    const p = item.per100g;
+    assert.ok(p.calories > 0 && p.proteinG >= 0 && p.carbsG >= 0 && p.fatG >= 0);
+
+    // Macro energy sanity check: allow generous ±25% (or ±25 kcal) for fiber/alcohol/ash/water.
+    const macroKcal = p.proteinG * 4 + p.carbsG * 4 + p.fatG * 9;
+    const diff = Math.abs(macroKcal - p.calories);
+    assert.ok(
+      diff <= Math.max(25, p.calories * 0.25),
+      `Macro mismatch on ${item.id}: stated ${p.calories} vs macro ${macroKcal.toFixed(1)}`
+    );
+  }
+
+  // Pinyin & group filtering checks
+  const pinyinHits = searchFoodLibrary("mifan", "All", "zh-CN");
+  assert.ok(pinyinHits.some((item) => item.id === "white-rice-bowl"));
+  const dishHits = searchFoodLibrary("", "All", "en", "dishes");
+  assert.ok(dishHits.length >= 25);
+  assert.ok(dishHits.every((item) => item.group === "dishes"));
+
+  // Exact gram scaling check (200 g cooked white rice = 232 kcal)
+  const rice = STARTER_FOOD_LIBRARY.find((item) => item.id === "white-rice-bowl");
+  assert.ok(rice);
+  const scaled200 = scaleFoodByGrams(rice, 200, "zh-CN");
+  assert.equal(scaled200.calories, 232);
+  assert.equal(scaled200.grams, 200);
+  assert.ok(scaled200.name.includes("200g"));
 });

@@ -1,10 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
 import type { TranslationKey } from "../lib/i18n";
-import { parseMacroInputs } from "../lib/macros";
+import { analyzeNutritionLabel, parseMacroInputs } from "../lib/macros";
 import {
   MEAL_CATEGORIES,
   type MacroNutrients,
@@ -120,6 +120,25 @@ export function AddMealModal({
     onClose();
   };
 
+  const liveLabelCheck = useMemo(() => {
+    if (!showMacros) return null;
+    const parsedCal = Number.parseInt(calories.trim(), 10);
+    const parsedMacros = parseMacroInputs(protein, carbs, fat);
+    if (parsedMacros.errorKey) return null;
+    const hasAny =
+      parsedMacros.macros.proteinG !== undefined ||
+      parsedMacros.macros.carbsG !== undefined ||
+      parsedMacros.macros.fatG !== undefined;
+    if (!hasAny) return null;
+    return {
+      enteredCalories: Number.isFinite(parsedCal) && parsedCal > 0 ? parsedCal : 0,
+      check: analyzeNutritionLabel(
+        Number.isFinite(parsedCal) && parsedCal > 0 ? parsedCal : 0,
+        parsedMacros.macros
+      ),
+    };
+  }, [showMacros, calories, protein, carbs, fat]);
+
   return (
     <SheetModal
       visible={visible}
@@ -230,49 +249,85 @@ export function AddMealModal({
       </Pressable>
 
       {showMacros ? (
-        <View style={styles.macroRow}>
-          <View style={styles.macroField}>
-            <Text style={styles.macroLabel}>{t("macroProteinLabel")}</Text>
-            <TextInput
-              value={protein}
-              onChangeText={(val) => {
-                setProtein(val);
-                if (errorKey) setErrorKey("");
-              }}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor={COLORS.muted}
-              style={styles.macroInput}
-            />
+        <View style={styles.macroSection}>
+          <View style={styles.macroRow}>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroProteinLabel")}</Text>
+              <TextInput
+                value={protein}
+                onChangeText={(val) => {
+                  setProtein(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroCarbsLabel")}</Text>
+              <TextInput
+                value={carbs}
+                onChangeText={(val) => {
+                  setCarbs(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroFatLabel")}</Text>
+              <TextInput
+                value={fat}
+                onChangeText={(val) => {
+                  setFat(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
           </View>
-          <View style={styles.macroField}>
-            <Text style={styles.macroLabel}>{t("macroCarbsLabel")}</Text>
-            <TextInput
-              value={carbs}
-              onChangeText={(val) => {
-                setCarbs(val);
-                if (errorKey) setErrorKey("");
-              }}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor={COLORS.muted}
-              style={styles.macroInput}
-            />
-          </View>
-          <View style={styles.macroField}>
-            <Text style={styles.macroLabel}>{t("macroFatLabel")}</Text>
-            <TextInput
-              value={fat}
-              onChangeText={(val) => {
-                setFat(val);
-                if (errorKey) setErrorKey("");
-              }}
-              keyboardType="decimal-pad"
-              placeholder="0"
-              placeholderTextColor={COLORS.muted}
-              style={styles.macroInput}
-            />
-          </View>
+          {liveLabelCheck && liveLabelCheck.check.macroCalories > 0 ? (
+            <View
+              style={[
+                styles.labelCheckBox,
+                liveLabelCheck.check.isMismatch && styles.labelCheckWarn,
+              ]}
+            >
+              <View style={styles.labelCheckTop}>
+                <Text style={styles.labelCheckText}>
+                  {t("labelCheckMacroTotal", {
+                    kcal: liveLabelCheck.check.macroCalories,
+                    p: liveLabelCheck.check.proteinPct,
+                    c: liveLabelCheck.check.carbsPct,
+                    f: liveLabelCheck.check.fatPct,
+                  })}
+                </Text>
+                {liveLabelCheck.check.proteinDensity !== null ? (
+                  <Text style={styles.labelCheckDensity}>
+                    {t("proteinDensityBadge", {
+                      density: liveLabelCheck.check.proteinDensity,
+                    })}
+                  </Text>
+                ) : null}
+              </View>
+              {liveLabelCheck.check.isMismatch ? (
+                <Text style={styles.labelCheckWarnText}>
+                  {t("labelCheckMismatchWarn", {
+                    est: liveLabelCheck.check.macroCalories,
+                    entered: liveLabelCheck.enteredCalories,
+                  })}
+                </Text>
+              ) : null}
+            </View>
+          ) : null}
         </View>
       ) : null}
 
@@ -367,9 +422,47 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: COLORS.accent,
   },
+  macroSection: {
+    gap: 6,
+  },
   macroRow: {
     flexDirection: "row",
     gap: 8,
+  },
+  labelCheckBox: {
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    gap: 2,
+  },
+  labelCheckWarn: {
+    borderColor: "#FDE68A",
+    backgroundColor: "#FFFBEB",
+  },
+  labelCheckTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  labelCheckText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.text,
+  },
+  labelCheckDensity: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  labelCheckWarnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.warning,
   },
   macroField: {
     flex: 1,

@@ -2,7 +2,7 @@ import { getLocales } from "expo-localization";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { resolveDayGoal } from "../lib/calendar";
 import { cloneMealEntries } from "../lib/copyMeals";
-import { getTodayISO, isValidISODate } from "../lib/date";
+import { clampDateToToday, getTodayISO, isValidISODate } from "../lib/date";
 import {
   DEFAULT_LANGUAGE,
   detectInitialLanguage,
@@ -174,7 +174,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
 
   const setSelectedDate = useCallback((dateStr: string) => {
     if (isValidISODate(dateStr)) {
-      setSelectedDateState(dateStr);
+      setSelectedDateState(clampDateToToday(dateStr, getTodayISO()));
     }
   }, []);
 

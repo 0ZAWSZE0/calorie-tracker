@@ -131,3 +131,81 @@ export function calculateMacroTargets(
 
   return { proteinG, carbsG, fatG };
 }
+
+export type ProteinDensityRating = "high" | "good" | "low";
+
+export interface NutritionLabelCheck {
+  macroCalories: number;
+  diffKcal: number;
+  isMismatch: boolean;
+  proteinPct: number;
+  carbsPct: number;
+  fatPct: number;
+  proteinDensity: number | null;
+  proteinRating: ProteinDensityRating | null;
+}
+
+/** Grams of protein per 100 kcal (rounded to 1 decimal place). */
+export function calculateProteinDensity(
+  proteinG: number | undefined,
+  calories: number
+): number | null {
+  if (
+    typeof proteinG !== "number" ||
+    !Number.isFinite(proteinG) ||
+    proteinG < 0 ||
+    !Number.isFinite(calories) ||
+    calories <= 0
+  ) {
+    return null;
+  }
+  return roundMacro((proteinG / calories) * 100);
+}
+
+/** Classifies protein efficiency: ≥10 g/100kcal high, ≥5 good, <5 low. */
+export function classifyProteinDensity(density: number): ProteinDensityRating {
+  if (density >= 10) return "high";
+  if (density >= 5) return "good";
+  return "low";
+}
+
+/** Computes macro kcal split, mismatch warning (>20% & >40 kcal), and protein efficiency. */
+export function analyzeNutritionLabel(
+  calories: number,
+  macros: MacroNutrients
+): NutritionLabelCheck {
+  const proteinG = typeof macros.proteinG === "number" && macros.proteinG >= 0 ? macros.proteinG : 0;
+  const carbsG = typeof macros.carbsG === "number" && macros.carbsG >= 0 ? macros.carbsG : 0;
+  const fatG = typeof macros.fatG === "number" && macros.fatG >= 0 ? macros.fatG : 0;
+
+  const pCal = proteinG * 4;
+  const cCal = carbsG * 4;
+  const fCal = fatG * 9;
+  const macroCalories = Math.round(pCal + cCal + fCal);
+
+  const safeCalories = Number.isFinite(calories) && calories > 0 ? Math.round(calories) : 0;
+  const diffKcal = safeCalories > 0 ? macroCalories - safeCalories : 0;
+  const isMismatch =
+    macroCalories > 0 &&
+    safeCalories > 0 &&
+    Math.abs(diffKcal) > Math.max(40, safeCalories * 0.2);
+
+  const totalBasis = macroCalories > 0 ? macroCalories : 1;
+  const proteinPct = macroCalories > 0 ? Math.round((pCal / totalBasis) * 100) : 0;
+  const carbsPct = macroCalories > 0 ? Math.round((cCal / totalBasis) * 100) : 0;
+  const fatPct = macroCalories > 0 ? Math.round((fCal / totalBasis) * 100) : 0;
+
+  const proteinDensity = calculateProteinDensity(macros.proteinG, safeCalories);
+  const proteinRating = proteinDensity !== null ? classifyProteinDensity(proteinDensity) : null;
+
+  return {
+    macroCalories,
+    diffKcal,
+    isMismatch,
+    proteinPct,
+    carbsPct,
+    fatPct,
+    proteinDensity,
+    proteinRating,
+  };
+}

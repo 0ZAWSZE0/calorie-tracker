@@ -29,9 +29,22 @@ export interface MonthCalendarData {
     loggedDays: number;
     onTargetDays: number;
     onTargetRate: number | null;
+    withinBandDays: number;
+    withinBandRate: number | null;
     averageCalories: number | null;
     streak: number;
   };
+}
+
+export function isWithinToleranceBand(
+  consumed: number,
+  goal: number,
+  toleranceRatio = 0.1
+): boolean {
+  if (!Number.isFinite(goal) || goal <= 0) return false;
+  const min = goal * (1 - toleranceRatio);
+  const max = goal * (1 + toleranceRatio);
+  return consumed >= min && consumed <= max;
 }
 
 export function sanitizeGoalMap(rawMap: unknown): Record<string, number> {
@@ -135,6 +148,7 @@ export function buildMonthCalendar(
   const days: CalendarDayInfo[] = [];
   let loggedDays = 0;
   let onTargetDays = 0;
+  let withinBandDays = 0;
   let totalCalories = 0;
 
   for (let day = 1; day <= daysInMonth; day += 1) {
@@ -151,6 +165,9 @@ export function buildMonthCalendar(
       if (status === "within") {
         onTargetDays += 1;
       }
+      if (isWithinToleranceBand(consumed, goal)) {
+        withinBandDays += 1;
+      }
     }
 
     days.push({
@@ -166,6 +183,7 @@ export function buildMonthCalendar(
 
   const averageCalories = loggedDays > 0 ? Math.round(totalCalories / loggedDays) : null;
   const onTargetRate = loggedDays > 0 ? Math.round((onTargetDays / loggedDays) * 100) : null;
+  const withinBandRate = loggedDays > 0 ? Math.round((withinBandDays / loggedDays) * 100) : null;
   const streak = calculateLoggingStreak(entriesByDate, todayISO);
 
   return {
@@ -177,6 +195,8 @@ export function buildMonthCalendar(
       loggedDays,
       onTargetDays,
       onTargetRate,
+      withinBandDays,
+      withinBandRate,
       averageCalories,
       streak,
     },
