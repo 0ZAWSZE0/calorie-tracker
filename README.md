@@ -1,5 +1,7 @@
 # Calorie Tracker (React Native + Expo)
 
+**English** | [简体中文](./README.zh-CN.md)
+
 A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, and weight-tracking app built with **React Native**, **Expo Router**, and **TypeScript**.
 
 ## Tech Stack
