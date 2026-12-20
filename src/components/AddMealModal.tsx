@@ -23,6 +23,8 @@ export interface AddMealPrefill {
   proteinG?: number;
   carbsG?: number;
   fatG?: number;
+  fiberG?: number;
+  sodiumMg?: number;
 }
 
 interface AddMealModalProps {
@@ -56,6 +58,8 @@ export function AddMealModal({
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fat, setFat] = useState("");
+  const [fiber, setFiber] = useState("");
+  const [sodium, setSodium] = useState("");
   const [showMacros, setShowMacros] = useState(false);
   const [errorKey, setErrorKey] = useState<TranslationKey | "">("");
 
@@ -68,10 +72,14 @@ export function AddMealModal({
       const hasMacros =
         prefill.proteinG !== undefined ||
         prefill.carbsG !== undefined ||
-        prefill.fatG !== undefined;
+        prefill.fatG !== undefined ||
+        prefill.fiberG !== undefined ||
+        prefill.sodiumMg !== undefined;
       setProtein(prefill.proteinG !== undefined ? String(prefill.proteinG) : "");
       setCarbs(prefill.carbsG !== undefined ? String(prefill.carbsG) : "");
       setFat(prefill.fatG !== undefined ? String(prefill.fatG) : "");
+      setFiber(prefill.fiberG !== undefined ? String(prefill.fiberG) : "");
+      setSodium(prefill.sodiumMg !== undefined ? String(prefill.sodiumMg) : "");
       setShowMacros(hasMacros);
     } else {
       setName("");
@@ -80,6 +88,8 @@ export function AddMealModal({
       setProtein("");
       setCarbs("");
       setFat("");
+      setFiber("");
+      setSodium("");
       setShowMacros(false);
     }
     setErrorKey("");
@@ -119,7 +129,7 @@ export function AddMealModal({
       setErrorKey("errorCaloriesRange");
       return;
     }
-    const macroResult = parseMacroInputs(protein, carbs, fat);
+    const macroResult = parseMacroInputs(protein, carbs, fat, fiber, sodium);
     if (macroResult.errorKey) {
       setErrorKey(macroResult.errorKey);
       return;
@@ -142,6 +152,8 @@ export function AddMealModal({
       proteinG: item.proteinG,
       carbsG: item.carbsG,
       fatG: item.fatG,
+      fiberG: item.fiberG,
+      sodiumMg: item.sodiumMg,
     });
     onClose();
   };
@@ -366,6 +378,36 @@ export function AddMealModal({
               />
             </View>
           </View>
+          <View style={styles.macroRow}>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroFiberLabel")}</Text>
+              <TextInput
+                value={fiber}
+                onChangeText={(val) => {
+                  setFiber(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroSodiumLabel")}</Text>
+              <TextInput
+                value={sodium}
+                onChangeText={(val) => {
+                  setSodium(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="number-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+          </View>
           {liveLabelCheck && liveLabelCheck.check.macroCalories > 0 ? (
             <View
               style={[
@@ -584,6 +626,7 @@ const styles = StyleSheet.create({
   },
   macroField: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   macroLabel: {

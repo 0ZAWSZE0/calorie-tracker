@@ -1,4 +1,4 @@
-import type { LanguageCode, MacroNutrients, MealCategory } from "../types/tracker";
+import type { LanguageCode, MealCategory } from "../types/tracker";
 import {
   FOOD_GROUPS,
   RAW_FOOD_DATABASE,
@@ -10,7 +10,7 @@ import {
 
 export { FOOD_GROUPS, type FoodDataSource, type FoodGroup, type FoodState, type Per100gNutrition };
 
-export interface StarterFoodItem extends Required<MacroNutrients> {
+export interface StarterFoodItem {
   id: string;
   name: Record<LanguageCode, string>;
   serving: Record<LanguageCode, string>;
@@ -22,6 +22,9 @@ export interface StarterFoodItem extends Required<MacroNutrients> {
   source: FoodDataSource;
   per100g: Per100gNutrition;
   calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
   tags: readonly string[];
 }
 

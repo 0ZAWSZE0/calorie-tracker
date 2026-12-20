@@ -67,6 +67,7 @@ import {
   calculateMacroTargets,
   calculateProteinDensity,
   classifyProteinDensity,
+  hasMacroValues,
   parseMacroInputs,
   sanitizeOptionalMacros,
   sumDayMacros,
@@ -690,16 +691,37 @@ test("weekly insight calorie bank subtracts exercise from net intake", () => {
   assert.equal(insight.onTargetDays, 1);
 });
 
-test("cloud sync row mapping round-trips all 9 normalized tables cleanly", () => {
+test("cloud sync row mapping round-trips all 12 normalized tables and fiber/sodium cleanly", () => {
   const sample = buildSampleDataset("2026-12-19", "en");
   sample.fastingState.startedAt = "2026-12-19T06:00:00.000Z";
   sample.fastingState.completedCount = 5;
+  sample.customFoods = [
+    {
+      id: "cf-sync-1",
+      name: "Chicken Rice Bento",
+      servingLabel: "1 box",
+      defaultServingG: 320,
+      category: "Lunch",
+      per100g: { calories: 145, proteinG: 14, carbsG: 18, fatG: 2.5 },
+      isRecipe: true,
+      servings: 2,
+      ingredients: [
+        { foodId: "white-rice-bowl", name: "Steamed white rice", grams: 150, calories: 174, proteinG: 3.9, carbsG: 38.8, fatG: 0.5 },
+      ],
+      createdAt: "2026-12-19T12:00:00.000Z",
+    },
+  ];
+  sample.entriesByDate["2026-12-19"][0].fiberG = 6.2;
+  sample.entriesByDate["2026-12-19"][0].sodiumMg = 120;
 
   const bundle = trackerStateToRows("user-abc", sample, "zh-CN");
   assert.ok(bundle.settings);
   assert.equal(bundle.settings?.language, "zh-CN");
   assert.equal(bundle.combos.length, 2);
   assert.equal(bundle.comboItems.length, 6);
+  assert.equal(bundle.customFoods.length, 1);
+  assert.equal(bundle.measurements.length, 4);
+  assert.equal(bundle.dayMacroModes.length, 1);
   assert.ok(bundle.meals.length > 0);
   assert.ok(bundle.exercises.length > 0);
   assert.ok(bundle.waterLogs.length > 0);
@@ -712,10 +734,16 @@ test("cloud sync row mapping round-trips all 9 normalized tables cleanly", () =>
   assert.equal(restored.state.fastingState.completedCount, 5);
   assert.equal(restored.state.savedMeals.length, 2);
   assert.equal(restored.state.savedMeals[0].items.length, 3);
+  assert.equal(restored.state.customFoods.length, 1);
+  assert.equal(restored.state.customFoods[0].ingredients?.length, 1);
+  assert.equal(Object.keys(restored.state.measurementsByDate).length, 4);
+  assert.equal(restored.state.dayModeByDate["2026-12-18"], "training");
   assert.equal(
     restored.state.entriesByDate["2026-12-19"].length,
     sample.entriesByDate["2026-12-19"].length
   );
+  assert.equal(restored.state.entriesByDate["2026-12-19"][0].fiberG, 6.2);
+  assert.equal(restored.state.entriesByDate["2026-12-19"][0].sodiumMg, 120);
   assert.equal(restored.state.waterMlByDate["2026-12-19"], 1250);
   assert.equal(restored.state.exerciseByDate["2026-12-19"][0].caloriesBurned, 130);
 });
@@ -1023,4 +1051,47 @@ test("custom foods, recipe builder math, body measurements, and backup round-tri
   assert.equal(restored.state?.customFoods.length, 1);
   assert.ok(Object.keys(restored.state?.measurementsByDate ?? {}).length >= 3);
   assert.ok(Object.values(restored.state?.dayModeByDate ?? {}).includes("training"));
+});
+
+test("optional fiber and sodium validate, sum, and export to CSV cleanly", () => {
+  const valid = parseMacroInputs("20", "30", "10", "6.5", "420");
+  assert.equal(valid.errorKey, "");
+  assert.equal(valid.macros.fiberG, 6.5);
+  assert.equal(valid.macros.sodiumMg, 420);
+
+  assert.equal(parseMacroInputs("", "", "", "250", "").errorKey, "errorFiberRange");
+  assert.equal(parseMacroInputs("", "", "", "", "25000").errorKey, "errorSodiumRange");
+  assert.equal(hasMacroValues({ fiberG: 5 }), false);
+
+  const totals = sumDayMacros([
+    { proteinG: 12, carbsG: 40, fatG: 6, fiberG: 6.2, sodiumMg: 120 },
+    { fiberG: 4.3, sodiumMg: 840.4 },
+  ]);
+  assert.equal(totals.hasAnyMacros, true);
+  assert.equal(totals.hasAnyMicros, true);
+  assert.equal(totals.fiberG, 10.5);
+  assert.equal(totals.sodiumMg, 960);
+
+  const csv = serializeMealsCsv(
+    {
+      "2026-12-20": [
+        {
+          id: "m-micro",
+          name: "Oats",
+          calories: 340,
+          category: "Breakfast",
+          createdAt: "2026-12-20T08:00:00.000Z",
+          proteinG: 12,
+          carbsG: 58,
+          fatG: 7,
+          fiberG: 6.2,
+          sodiumMg: 120,
+        },
+      ],
+    },
+    {},
+    2000
+  );
+  assert.ok(csv.startsWith("date,category,name,calories_kcal,protein_g,carbs_g,fat_g,daily_goal_kcal,created_at,fiber_g,sodium_mg"));
+  assert.ok(csv.endsWith(",6.2,120"));
 });

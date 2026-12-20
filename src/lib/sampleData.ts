@@ -18,6 +18,8 @@ interface MealTemplate {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
 }
 
 const MEAL_TEMPLATES: Record<
@@ -26,64 +28,64 @@ const MEAL_TEMPLATES: Record<
 > = {
   en: {
     Breakfast: [
-      { name: "Oatmeal & banana", calories: 340, proteinG: 12, carbsG: 58, fatG: 7 },
-      { name: "Two boiled eggs & toast", calories: 320, proteinG: 19, carbsG: 30, fatG: 13 },
-      { name: "Greek yogurt & berries", calories: 280, proteinG: 20, carbsG: 32, fatG: 7 },
-      { name: "Avocado egg sandwich", calories: 370, proteinG: 16, carbsG: 32, fatG: 20 },
+      { name: "Oatmeal & banana", calories: 340, proteinG: 12, carbsG: 58, fatG: 7, fiberG: 6.2, sodiumMg: 120 },
+      { name: "Two boiled eggs & toast", calories: 320, proteinG: 19, carbsG: 30, fatG: 13, fiberG: 3.1, sodiumMg: 410 },
+      { name: "Greek yogurt & berries", calories: 280, proteinG: 20, carbsG: 32, fatG: 7, fiberG: 4.5, sodiumMg: 95 },
+      { name: "Avocado egg sandwich", calories: 370, proteinG: 16, carbsG: 32, fatG: 20, fiberG: 5.8, sodiumMg: 460 },
     ],
     Lunch: [
-      { name: "Grilled chicken brown rice bowl", calories: 560, proteinG: 44, carbsG: 62, fatG: 14 },
-      { name: "Beef & broccoli rice", calories: 610, proteinG: 38, carbsG: 66, fatG: 21 },
-      { name: "Salmon poke bowl", calories: 580, proteinG: 36, carbsG: 60, fatG: 21 },
-      { name: "Turkey wrap & soup", calories: 520, proteinG: 34, carbsG: 54, fatG: 17 },
+      { name: "Grilled chicken brown rice bowl", calories: 560, proteinG: 44, carbsG: 62, fatG: 14, fiberG: 5.6, sodiumMg: 620 },
+      { name: "Beef & broccoli rice", calories: 610, proteinG: 38, carbsG: 66, fatG: 21, fiberG: 4.8, sodiumMg: 840 },
+      { name: "Salmon poke bowl", calories: 580, proteinG: 36, carbsG: 60, fatG: 21, fiberG: 4.2, sodiumMg: 780 },
+      { name: "Turkey wrap & soup", calories: 520, proteinG: 34, carbsG: 54, fatG: 17, fiberG: 6.0, sodiumMg: 910 },
     ],
     Dinner: [
-      { name: "Baked salmon & veggies", calories: 540, proteinG: 38, carbsG: 36, fatG: 26 },
-      { name: "Tofu stir-fry & quinoa", calories: 480, proteinG: 26, carbsG: 56, fatG: 17 },
-      { name: "Shrimp pasta", calories: 590, proteinG: 34, carbsG: 74, fatG: 16 },
-      { name: "Steak & sweet potato", calories: 610, proteinG: 42, carbsG: 48, fatG: 27 },
+      { name: "Baked salmon & veggies", calories: 540, proteinG: 38, carbsG: 36, fatG: 26, fiberG: 6.4, sodiumMg: 510 },
+      { name: "Tofu stir-fry & quinoa", calories: 480, proteinG: 26, carbsG: 56, fatG: 17, fiberG: 7.5, sodiumMg: 690 },
+      { name: "Shrimp pasta", calories: 590, proteinG: 34, carbsG: 74, fatG: 16, fiberG: 3.8, sodiumMg: 740 },
+      { name: "Steak & sweet potato", calories: 610, proteinG: 42, carbsG: 48, fatG: 27, fiberG: 5.2, sodiumMg: 480 },
     ],
     Snack: [
-      { name: "Apple & almonds", calories: 180, proteinG: 4, carbsG: 24, fatG: 8 },
-      { name: "Protein shake", calories: 160, proteinG: 28, carbsG: 6, fatG: 2.5 },
-      { name: "Latte & biscotti", calories: 210, proteinG: 8, carbsG: 26, fatG: 8 },
-      { name: "Mixed nuts", calories: 190, proteinG: 6, carbsG: 8, fatG: 15 },
+      { name: "Apple & almonds", calories: 180, proteinG: 4, carbsG: 24, fatG: 8, fiberG: 4.9, sodiumMg: 5 },
+      { name: "Protein shake", calories: 160, proteinG: 28, carbsG: 6, fatG: 2.5, fiberG: 1.0, sodiumMg: 180 },
+      { name: "Latte & biscotti", calories: 210, proteinG: 8, carbsG: 26, fatG: 8, fiberG: 0.8, sodiumMg: 150 },
+      { name: "Mixed nuts", calories: 190, proteinG: 6, carbsG: 8, fatG: 15, fiberG: 2.6, sodiumMg: 85 },
     ],
     Feast: [
-      { name: "Hotpot with friends", calories: 1280, proteinG: 64, carbsG: 102, fatG: 68 },
-      { name: "Pizza night", calories: 1220, proteinG: 48, carbsG: 138, fatG: 52 },
-      { name: "BBQ dinner", calories: 1180, proteinG: 68, carbsG: 82, fatG: 64 },
+      { name: "Hotpot with friends", calories: 1280, proteinG: 64, carbsG: 102, fatG: 68, fiberG: 5.4, sodiumMg: 2180 },
+      { name: "Pizza night", calories: 1220, proteinG: 48, carbsG: 138, fatG: 52, fiberG: 4.2, sodiumMg: 1850 },
+      { name: "BBQ dinner", calories: 1180, proteinG: 68, carbsG: 82, fatG: 64, fiberG: 3.5, sodiumMg: 1720 },
     ],
   },
   "zh-CN": {
     Breakfast: [
-      { name: "燕麦牛奶配香蕉", calories: 340, proteinG: 12, carbsG: 58, fatG: 7 },
-      { name: "水煮蛋配全麦吐司", calories: 320, proteinG: 19, carbsG: 30, fatG: 13 },
-      { name: "无糖酸奶配蓝莓", calories: 280, proteinG: 20, carbsG: 32, fatG: 7 },
-      { name: "牛油果鸡蛋三明治", calories: 370, proteinG: 16, carbsG: 32, fatG: 20 },
+      { name: "燕麦牛奶配香蕉", calories: 340, proteinG: 12, carbsG: 58, fatG: 7, fiberG: 6.2, sodiumMg: 120 },
+      { name: "水煮蛋配全麦吐司", calories: 320, proteinG: 19, carbsG: 30, fatG: 13, fiberG: 3.1, sodiumMg: 410 },
+      { name: "无糖酸奶配蓝莓", calories: 280, proteinG: 20, carbsG: 32, fatG: 7, fiberG: 4.5, sodiumMg: 95 },
+      { name: "牛油果鸡蛋三明治", calories: 370, proteinG: 16, carbsG: 32, fatG: 20, fiberG: 5.8, sodiumMg: 460 },
     ],
     Lunch: [
-      { name: "香煎鸡胸肉糙米饭", calories: 560, proteinG: 44, carbsG: 62, fatG: 14 },
-      { name: "西兰花牛肉盖饭", calories: 610, proteinG: 38, carbsG: 66, fatG: 21 },
-      { name: "三文鱼波奇饭", calories: 580, proteinG: 36, carbsG: 60, fatG: 21 },
-      { name: "火鸡肉卷配蔬菜汤", calories: 520, proteinG: 34, carbsG: 54, fatG: 17 },
+      { name: "香煎鸡胸肉糙米饭", calories: 560, proteinG: 44, carbsG: 62, fatG: 14, fiberG: 5.6, sodiumMg: 620 },
+      { name: "西兰花牛肉盖饭", calories: 610, proteinG: 38, carbsG: 66, fatG: 21, fiberG: 4.8, sodiumMg: 840 },
+      { name: "三文鱼波奇饭", calories: 580, proteinG: 36, carbsG: 60, fatG: 21, fiberG: 4.2, sodiumMg: 780 },
+      { name: "火鸡肉卷配蔬菜汤", calories: 520, proteinG: 34, carbsG: 54, fatG: 17, fiberG: 6.0, sodiumMg: 910 },
     ],
     Dinner: [
-      { name: "烤三文鱼配时蔬", calories: 540, proteinG: 38, carbsG: 36, fatG: 26 },
-      { name: "家常豆腐配藜麦饭", calories: 480, proteinG: 26, carbsG: 56, fatG: 17 },
-      { name: "鲜虾意面", calories: 590, proteinG: 34, carbsG: 74, fatG: 16 },
-      { name: "香煎牛排配烤红薯", calories: 610, proteinG: 42, carbsG: 48, fatG: 27 },
+      { name: "烤三文鱼配时蔬", calories: 540, proteinG: 38, carbsG: 36, fatG: 26, fiberG: 6.4, sodiumMg: 510 },
+      { name: "家常豆腐配藜麦饭", calories: 480, proteinG: 26, carbsG: 56, fatG: 17, fiberG: 7.5, sodiumMg: 690 },
+      { name: "鲜虾意面", calories: 590, proteinG: 34, carbsG: 74, fatG: 16, fiberG: 3.8, sodiumMg: 740 },
+      { name: "香煎牛排配烤红薯", calories: 610, proteinG: 42, carbsG: 48, fatG: 27, fiberG: 5.2, sodiumMg: 480 },
     ],
     Snack: [
-      { name: "苹果与巴旦木", calories: 180, proteinG: 4, carbsG: 24, fatG: 8 },
-      { name: "乳清蛋白奶昔", calories: 160, proteinG: 28, carbsG: 6, fatG: 2.5 },
-      { name: "拿铁配小饼干", calories: 210, proteinG: 8, carbsG: 26, fatG: 8 },
-      { name: "每日坚果", calories: 190, proteinG: 6, carbsG: 8, fatG: 15 },
+      { name: "苹果与巴旦木", calories: 180, proteinG: 4, carbsG: 24, fatG: 8, fiberG: 4.9, sodiumMg: 5 },
+      { name: "乳清蛋白奶昔", calories: 160, proteinG: 28, carbsG: 6, fatG: 2.5, fiberG: 1.0, sodiumMg: 180 },
+      { name: "拿铁配小饼干", calories: 210, proteinG: 8, carbsG: 26, fatG: 8, fiberG: 0.8, sodiumMg: 150 },
+      { name: "每日坚果", calories: 190, proteinG: 6, carbsG: 8, fatG: 15, fiberG: 2.6, sodiumMg: 85 },
     ],
     Feast: [
-      { name: "朋友聚餐火锅", calories: 1280, proteinG: 64, carbsG: 102, fatG: 68 },
-      { name: "周末披萨聚餐", calories: 1220, proteinG: 48, carbsG: 138, fatG: 52 },
-      { name: "炭火烤肉晚餐", calories: 1180, proteinG: 68, carbsG: 82, fatG: 64 },
+      { name: "朋友聚餐火锅", calories: 1280, proteinG: 64, carbsG: 102, fatG: 68, fiberG: 5.4, sodiumMg: 2180 },
+      { name: "周末披萨聚餐", calories: 1220, proteinG: 48, carbsG: 138, fatG: 52, fiberG: 4.2, sodiumMg: 1850 },
+      { name: "炭火烤肉晚餐", calories: 1180, proteinG: 68, carbsG: 82, fatG: 64, fiberG: 3.5, sodiumMg: 1720 },
     ],
   },
 };
@@ -154,6 +156,8 @@ export function buildSampleDataset(
         proteinG: chosen.proteinG,
         carbsG: chosen.carbsG,
         fatG: chosen.fatG,
+        ...(typeof chosen.fiberG === "number" ? { fiberG: chosen.fiberG } : {}),
+        ...(typeof chosen.sodiumMg === "number" ? { sodiumMg: chosen.sodiumMg } : {}),
       };
     };
 
@@ -174,6 +178,8 @@ export function buildSampleDataset(
         proteinG: feast.proteinG,
         carbsG: feast.carbsG,
         fatG: feast.fatG,
+        ...(typeof feast.fiberG === "number" ? { fiberG: feast.fiberG } : {}),
+        ...(typeof feast.sodiumMg === "number" ? { sodiumMg: feast.sodiumMg } : {}),
       });
       dayEntries.push(pick("Snack", 2));
     } else {

@@ -2,12 +2,19 @@ import type { FitnessGoal, MacroNutrients, MacroTargets } from "../types/tracker
 import type { TranslationKey } from "./i18n";
 
 export const MAX_MACRO_GRAMS = 1000;
+export const MAX_FIBER_GRAMS = 200;
+export const MAX_SODIUM_MG = 20000;
+export const DEFAULT_FIBER_TARGET_G = 28;
+export const WHO_SODIUM_LIMIT_MG = 2000;
 
 export interface MacroTotals {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG: number;
+  sodiumMg: number;
   hasAnyMacros: boolean;
+  hasAnyMicros: boolean;
 }
 
 function roundMacro(value: number): number {
@@ -23,23 +30,45 @@ function isValidMacroNumber(value: unknown): value is number {
   );
 }
 
-/** Keeps only valid optional macro gram values rounded to 1 decimal place. */
+function isValidFiberNumber(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_FIBER_GRAMS
+  );
+}
+
+function isValidSodiumNumber(value: unknown): value is number {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    value <= MAX_SODIUM_MG
+  );
+}
+
+/** Keeps only valid optional macro/micro values (grams to 1 decimal, sodium integer mg). */
 export function sanitizeOptionalMacros(raw: MacroNutrients | null | undefined): MacroNutrients {
   if (!raw || typeof raw !== "object") return {};
   const clean: MacroNutrients = {};
   if (isValidMacroNumber(raw.proteinG)) clean.proteinG = roundMacro(raw.proteinG);
   if (isValidMacroNumber(raw.carbsG)) clean.carbsG = roundMacro(raw.carbsG);
   if (isValidMacroNumber(raw.fatG)) clean.fatG = roundMacro(raw.fatG);
+  if (isValidFiberNumber(raw.fiberG)) clean.fiberG = roundMacro(raw.fiberG);
+  if (isValidSodiumNumber(raw.sodiumMg)) clean.sodiumMg = Math.round(raw.sodiumMg);
   return clean;
 }
 
-/** Parses optional string inputs for protein, carbs, and fat grams. */
+/** Parses optional string inputs for protein, carbs, fat (g), fiber (g), and sodium (mg). */
 export function parseMacroInputs(
   proteinInput: string,
   carbsInput: string,
-  fatInput: string
+  fatInput: string,
+  fiberInput = "",
+  sodiumInput = ""
 ): { macros: MacroNutrients; errorKey: TranslationKey | "" } {
-  const fields: ReadonlyArray<{ key: keyof MacroNutrients; raw: string }> = [
+  const fields: ReadonlyArray<{ key: "proteinG" | "carbsG" | "fatG"; raw: string }> = [
     { key: "proteinG", raw: proteinInput.trim() },
     { key: "carbsG", raw: carbsInput.trim() },
     { key: "fatG", raw: fatInput.trim() },
@@ -54,10 +83,29 @@ export function parseMacroInputs(
     }
     macros[field.key] = roundMacro(parsed);
   }
+
+  const rawFiber = fiberInput.trim();
+  if (rawFiber) {
+    const parsedFiber = Number(rawFiber);
+    if (!isValidFiberNumber(parsedFiber)) {
+      return { macros: {}, errorKey: "errorFiberRange" };
+    }
+    macros.fiberG = roundMacro(parsedFiber);
+  }
+
+  const rawSodium = sodiumInput.trim();
+  if (rawSodium) {
+    const parsedSodium = Number(rawSodium);
+    if (!isValidSodiumNumber(parsedSodium)) {
+      return { macros: {}, errorKey: "errorSodiumRange" };
+    }
+    macros.sodiumMg = Math.round(parsedSodium);
+  }
+
   return { macros, errorKey: "" };
 }
 
-/** Returns true when at least one macro field is provided. */
+/** Returns true when at least one P/C/F macro field is provided. */
 export function hasMacroValues(item: MacroNutrients | null | undefined): boolean {
   if (!item) return false;
   return (
@@ -67,16 +115,27 @@ export function hasMacroValues(item: MacroNutrients | null | undefined): boolean
   );
 }
 
-/** Aggregates optional macros across a list of meal entries. */
+/** Aggregates optional macros, fiber, and sodium across a list of meal entries. */
 export function sumDayMacros(entries: ReadonlyArray<MacroNutrients> | undefined): MacroTotals {
   if (!Array.isArray(entries) || entries.length === 0) {
-    return { proteinG: 0, carbsG: 0, fatG: 0, hasAnyMacros: false };
+    return {
+      proteinG: 0,
+      carbsG: 0,
+      fatG: 0,
+      fiberG: 0,
+      sodiumMg: 0,
+      hasAnyMacros: false,
+      hasAnyMicros: false,
+    };
   }
 
   let protein = 0;
   let carbs = 0;
   let fat = 0;
+  let fiber = 0;
+  let sodium = 0;
   let hasAnyMacros = false;
+  let hasAnyMicros = false;
 
   for (const entry of entries) {
     if (typeof entry.proteinG === "number" && Number.isFinite(entry.proteinG)) {
@@ -91,13 +150,24 @@ export function sumDayMacros(entries: ReadonlyArray<MacroNutrients> | undefined)
       fat += entry.fatG;
       hasAnyMacros = true;
     }
+    if (typeof entry.fiberG === "number" && Number.isFinite(entry.fiberG)) {
+      fiber += entry.fiberG;
+      hasAnyMicros = true;
+    }
+    if (typeof entry.sodiumMg === "number" && Number.isFinite(entry.sodiumMg)) {
+      sodium += entry.sodiumMg;
+      hasAnyMicros = true;
+    }
   }
 
   return {
     proteinG: roundMacro(protein),
     carbsG: roundMacro(carbs),
     fatG: roundMacro(fat),
+    fiberG: roundMacro(fiber),
+    sodiumMg: Math.round(sodium),
     hasAnyMacros,
+    hasAnyMicros,
   };
 }
 

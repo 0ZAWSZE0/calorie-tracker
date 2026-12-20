@@ -13,6 +13,8 @@ export interface MacroNutrients {
   proteinG?: number;
   carbsG?: number;
   fatG?: number;
+  fiberG?: number;
+  sodiumMg?: number;
 }
 
 export interface MacroTargets {

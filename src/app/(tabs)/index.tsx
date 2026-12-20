@@ -32,8 +32,10 @@ import {
   applyMacroCycling,
   calculateMacroTargets,
   calculateProteinDensity,
+  DEFAULT_FIBER_TARGET_G,
   hasMacroValues,
   sumDayMacros,
+  WHO_SODIUM_LIMIT_MG,
 } from "../../lib/macros";
 import { buildQuickFoodSuggestions } from "../../lib/recents";
 import { getWaterSummary, WATER_STEP_ML } from "../../lib/water";
@@ -285,6 +287,8 @@ export default function TodayScreen() {
           proteinG: entry.proteinG,
           carbsG: entry.carbsG,
           fatG: entry.fatG,
+          fiberG: entry.fiberG,
+          sodiumMg: entry.sodiumMg,
         });
         setUndoToast(null);
       },
@@ -581,6 +585,47 @@ export default function TodayScreen() {
                 })}
               </View>
             ) : null}
+            {dayMacros.hasAnyMicros ? (
+              <View style={styles.microSummaryRow}>
+                <View style={styles.microPill}>
+                  <Text style={styles.microLabel}>{t("macroFiberShort")}</Text>
+                  <Text style={styles.microVal} numberOfLines={1}>
+                    {t("microRatioFiber", {
+                      current: dayMacros.fiberG,
+                      target: DEFAULT_FIBER_TARGET_G,
+                    })}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.microPill,
+                    dayMacros.sodiumMg > WHO_SODIUM_LIMIT_MG
+                      ? styles.microPillOver
+                      : dayMacros.sodiumMg >= WHO_SODIUM_LIMIT_MG * 0.85
+                        ? styles.microPillWarn
+                        : null,
+                  ]}
+                >
+                  <Text style={styles.microLabel}>{t("macroSodiumShort")}</Text>
+                  <Text
+                    style={[
+                      styles.microVal,
+                      dayMacros.sodiumMg > WHO_SODIUM_LIMIT_MG
+                        ? styles.microValOver
+                        : dayMacros.sodiumMg >= WHO_SODIUM_LIMIT_MG * 0.85
+                          ? styles.microValWarn
+                          : null,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {t("microRatioSodium", {
+                      current: dayMacros.sodiumMg,
+                      target: WHO_SODIUM_LIMIT_MG,
+                    })}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
           </AppCard>
 
           <View style={styles.habitStrip}>
@@ -865,6 +910,8 @@ export default function TodayScreen() {
                                       proteinG: entry.proteinG,
                                       carbsG: entry.carbsG,
                                       fatG: entry.fatG,
+                                      fiberG: entry.fiberG,
+                                      sodiumMg: entry.sodiumMg,
                                     })
                                   }
                                   accessibilityRole="button"
@@ -1218,6 +1265,48 @@ const styles = StyleSheet.create({
   macroBarFill: {
     height: "100%",
     borderRadius: RADII.pill,
+  },
+  microSummaryRow: {
+    marginTop: 8,
+    flexDirection: "row",
+    gap: 8,
+  },
+  microPill: {
+    flex: 1,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: RADII.sm,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    gap: 6,
+  },
+  microPillWarn: {
+    borderColor: "#FDE68A",
+    backgroundColor: "#FFFBEB",
+  },
+  microPillOver: {
+    borderColor: COLORS.dangerBorder,
+    backgroundColor: COLORS.dangerBg,
+  },
+  microLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  microVal: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  microValWarn: {
+    color: "#B45309",
+  },
+  microValOver: {
+    color: COLORS.danger,
   },
   habitStrip: {
     flexDirection: "row",

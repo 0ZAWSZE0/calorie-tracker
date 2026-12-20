@@ -1,6 +1,9 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   ActivityLevel,
+  BodyMeasurementEntry,
+  CustomFoodItem,
+  DayMacroMode,
   ExerciseEntry,
   FastingProtocol,
   FavoriteFood,
@@ -8,6 +11,7 @@ import type {
   LanguageCode,
   MealCategory,
   MealEntry,
+  RecipeIngredient,
   SavedMealCombo,
   Sex,
   TrackerState,
@@ -50,6 +54,8 @@ export interface MealRow {
   protein_g: number | null;
   carbs_g: number | null;
   fat_g: number | null;
+  fiber_g: number | null;
+  sodium_mg: number | null;
   created_at: string;
 }
 
@@ -84,6 +90,8 @@ export interface FavoriteFoodRow {
   protein_g: number | null;
   carbs_g: number | null;
   fat_g: number | null;
+  fiber_g: number | null;
+  sodium_mg: number | null;
   created_at: string;
 }
 
@@ -104,6 +112,42 @@ export interface SavedComboItemRow {
   protein_g: number | null;
   carbs_g: number | null;
   fat_g: number | null;
+  fiber_g: number | null;
+  sodium_mg: number | null;
+}
+
+export interface CustomFoodRow {
+  user_id: string;
+  id: string;
+  name: string;
+  serving_label: string;
+  default_serving_g: number;
+  category: string;
+  calories_per_100g: number;
+  protein_per_100g: number;
+  carbs_per_100g: number;
+  fat_per_100g: number;
+  is_recipe: boolean;
+  servings: number | null;
+  ingredients: RecipeIngredient[] | null;
+  created_at: string;
+}
+
+export interface BodyMeasurementRow {
+  user_id: string;
+  entry_date: string;
+  waist_cm: number | null;
+  hip_cm: number | null;
+  chest_cm: number | null;
+  thigh_cm: number | null;
+  arm_cm: number | null;
+  body_fat_pct: number | null;
+}
+
+export interface DayMacroModeRow {
+  user_id: string;
+  entry_date: string;
+  mode: string;
 }
 
 export interface CloudTableBundle {
@@ -116,6 +160,9 @@ export interface CloudTableBundle {
   favorites: FavoriteFoodRow[];
   combos: SavedComboRow[];
   comboItems: SavedComboItemRow[];
+  customFoods: CustomFoodRow[];
+  measurements: BodyMeasurementRow[];
+  dayMacroModes: DayMacroModeRow[];
 }
 
 function toNullableNumber(value: unknown): number | null {
@@ -172,6 +219,8 @@ export function trackerStateToRows(
         protein_g: typeof item.proteinG === "number" ? item.proteinG : null,
         carbs_g: typeof item.carbsG === "number" ? item.carbsG : null,
         fat_g: typeof item.fatG === "number" ? item.fatG : null,
+        fiber_g: typeof item.fiberG === "number" ? item.fiberG : null,
+        sodium_mg: typeof item.sodiumMg === "number" ? Math.round(item.sodiumMg) : null,
         created_at: item.createdAt,
       });
     }
@@ -217,6 +266,8 @@ export function trackerStateToRows(
     protein_g: typeof item.proteinG === "number" ? item.proteinG : null,
     carbs_g: typeof item.carbsG === "number" ? item.carbsG : null,
     fat_g: typeof item.fatG === "number" ? item.fatG : null,
+    fiber_g: typeof item.fiberG === "number" ? item.fiberG : null,
+    sodium_mg: typeof item.sodiumMg === "number" ? Math.round(item.sodiumMg) : null,
     created_at: item.createdAt,
   }));
 
@@ -240,9 +291,49 @@ export function trackerStateToRows(
         protein_g: typeof sub.proteinG === "number" ? sub.proteinG : null,
         carbs_g: typeof sub.carbsG === "number" ? sub.carbsG : null,
         fat_g: typeof sub.fatG === "number" ? sub.fatG : null,
+        fiber_g: typeof sub.fiberG === "number" ? sub.fiberG : null,
+        sodium_mg: typeof sub.sodiumMg === "number" ? Math.round(sub.sodiumMg) : null,
       });
     });
   }
+
+  const customFoods: CustomFoodRow[] = state.customFoods.map((food) => ({
+    user_id: userId,
+    id: food.id,
+    name: food.name.trim(),
+    serving_label: food.servingLabel.trim() || "1 serving",
+    default_serving_g: Math.max(1, Math.round(food.defaultServingG)),
+    category: food.category,
+    calories_per_100g: Math.round(food.per100g.calories),
+    protein_per_100g: food.per100g.proteinG,
+    carbs_per_100g: food.per100g.carbsG,
+    fat_per_100g: food.per100g.fatG,
+    is_recipe: Boolean(food.isRecipe),
+    servings: typeof food.servings === "number" && food.servings >= 1 ? Math.round(food.servings) : null,
+    ingredients: Array.isArray(food.ingredients) ? food.ingredients : null,
+    created_at: food.createdAt,
+  }));
+
+  const measurements: BodyMeasurementRow[] = Object.entries(state.measurementsByDate).map(
+    ([entryDate, entry]) => ({
+      user_id: userId,
+      entry_date: entryDate,
+      waist_cm: typeof entry.waistCm === "number" ? entry.waistCm : null,
+      hip_cm: typeof entry.hipCm === "number" ? entry.hipCm : null,
+      chest_cm: typeof entry.chestCm === "number" ? entry.chestCm : null,
+      thigh_cm: typeof entry.thighCm === "number" ? entry.thighCm : null,
+      arm_cm: typeof entry.armCm === "number" ? entry.armCm : null,
+      body_fat_pct: typeof entry.bodyFatPct === "number" ? entry.bodyFatPct : null,
+    })
+  );
+
+  const dayMacroModes: DayMacroModeRow[] = Object.entries(state.dayModeByDate).map(
+    ([entryDate, mode]) => ({
+      user_id: userId,
+      entry_date: entryDate,
+      mode,
+    })
+  );
 
   return {
     settings,
@@ -254,6 +345,9 @@ export function trackerStateToRows(
     favorites,
     combos,
     comboItems,
+    customFoods,
+    measurements,
+    dayMacroModes,
   };
 }
 
@@ -270,7 +364,10 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     bundle.exercises.length > 0 ||
     bundle.waterLogs.length > 0 ||
     bundle.favorites.length > 0 ||
-    bundle.combos.length > 0;
+    bundle.combos.length > 0 ||
+    bundle.customFoods.length > 0 ||
+    bundle.measurements.length > 0 ||
+    bundle.dayMacroModes.length > 0;
 
   const entriesByDate: Record<string, MealEntry[]> = {};
   for (const row of bundle.meals) {
@@ -284,9 +381,13 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     const p = toNullableNumber(row.protein_g);
     const c = toNullableNumber(row.carbs_g);
     const f = toNullableNumber(row.fat_g);
+    const fib = toNullableNumber(row.fiber_g);
+    const sod = toNullableNumber(row.sodium_mg);
     if (p !== null) entry.proteinG = p;
     if (c !== null) entry.carbsG = c;
     if (f !== null) entry.fatG = f;
+    if (fib !== null) entry.fiberG = fib;
+    if (sod !== null) entry.sodiumMg = sod;
     (entriesByDate[row.entry_date] ??= []).push(entry);
   }
 
@@ -328,9 +429,13 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     const p = toNullableNumber(row.protein_g);
     const c = toNullableNumber(row.carbs_g);
     const f = toNullableNumber(row.fat_g);
+    const fib = toNullableNumber(row.fiber_g);
+    const sod = toNullableNumber(row.sodium_mg);
     if (p !== null) fav.proteinG = p;
     if (c !== null) fav.carbsG = c;
     if (f !== null) fav.fatG = f;
+    if (fib !== null) fav.fiberG = fib;
+    if (sod !== null) fav.sodiumMg = sod;
     return fav;
   });
 
@@ -356,13 +461,60 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
         const p = toNullableNumber(sub.protein_g);
         const c = toNullableNumber(sub.carbs_g);
         const f = toNullableNumber(sub.fat_g);
+        const fib = toNullableNumber(sub.fiber_g);
+        const sod = toNullableNumber(sub.sodium_mg);
         if (p !== null) mapped.proteinG = p;
         if (c !== null) mapped.carbsG = c;
         if (f !== null) mapped.fatG = f;
+        if (fib !== null) mapped.fiberG = fib;
+        if (sod !== null) mapped.sodiumMg = sod;
         return mapped;
       }),
     };
   });
+
+  const customFoods: CustomFoodItem[] = bundle.customFoods.map((row) => ({
+    id: row.id,
+    name: row.name,
+    servingLabel: row.serving_label,
+    defaultServingG: row.default_serving_g,
+    category: row.category as MealCategory,
+    per100g: {
+      calories: row.calories_per_100g,
+      proteinG: toNullableNumber(row.protein_per_100g) ?? 0,
+      carbsG: toNullableNumber(row.carbs_per_100g) ?? 0,
+      fatG: toNullableNumber(row.fat_per_100g) ?? 0,
+    },
+    isRecipe: Boolean(row.is_recipe),
+    ...(row.servings !== null ? { servings: row.servings } : {}),
+    ...(Array.isArray(row.ingredients) ? { ingredients: row.ingredients } : {}),
+    createdAt: row.created_at,
+  }));
+
+  const measurementsByDate: Record<string, BodyMeasurementEntry> = {};
+  for (const row of bundle.measurements) {
+    const entry: BodyMeasurementEntry = {};
+    const waist = toNullableNumber(row.waist_cm);
+    const hip = toNullableNumber(row.hip_cm);
+    const chest = toNullableNumber(row.chest_cm);
+    const thigh = toNullableNumber(row.thigh_cm);
+    const arm = toNullableNumber(row.arm_cm);
+    const bodyFat = toNullableNumber(row.body_fat_pct);
+    if (waist !== null) entry.waistCm = waist;
+    if (hip !== null) entry.hipCm = hip;
+    if (chest !== null) entry.chestCm = chest;
+    if (thigh !== null) entry.thighCm = thigh;
+    if (arm !== null) entry.armCm = arm;
+    if (bodyFat !== null) entry.bodyFatPct = bodyFat;
+    measurementsByDate[row.entry_date] = entry;
+  }
+
+  const dayModeByDate: Record<string, DayMacroMode> = {};
+  for (const row of bundle.dayMacroModes) {
+    if (row.mode === "rest" || row.mode === "training") {
+      dayModeByDate[row.entry_date] = row.mode;
+    }
+  }
 
   let profile: UserProfile | null = null;
   if (
@@ -402,6 +554,9 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     waterMlByDate,
     favoriteFoods,
     savedMeals,
+    customFoods,
+    measurementsByDate,
+    dayModeByDate,
     isSampleData: false,
     clearedByUser: !hasCloudData ? false : true,
   });
@@ -425,6 +580,9 @@ export async function fetchCloudState(client: SupabaseClient, userId: string) {
     favoritesRes,
     combosRes,
     comboItemsRes,
+    customFoodsRes,
+    measurementsRes,
+    dayModesRes,
   ] = await Promise.all([
     client.from("user_settings").select("*").eq("user_id", userId).maybeSingle(),
     client.from("daily_goals").select("user_id,entry_date,goal_kcal").eq("user_id", userId),
@@ -435,6 +593,9 @@ export async function fetchCloudState(client: SupabaseClient, userId: string) {
     client.from("favorite_foods").select("*").eq("user_id", userId),
     client.from("saved_combos").select("*").eq("user_id", userId),
     client.from("saved_combo_items").select("*").eq("user_id", userId),
+    client.from("custom_foods").select("*").eq("user_id", userId),
+    client.from("body_measurements").select("user_id,entry_date,waist_cm,hip_cm,chest_cm,thigh_cm,arm_cm,body_fat_pct").eq("user_id", userId),
+    client.from("day_macro_modes").select("user_id,entry_date,mode").eq("user_id", userId),
   ]);
 
   const firstError =
@@ -446,7 +607,10 @@ export async function fetchCloudState(client: SupabaseClient, userId: string) {
     waterRes.error ??
     favoritesRes.error ??
     combosRes.error ??
-    comboItemsRes.error;
+    comboItemsRes.error ??
+    customFoodsRes.error ??
+    measurementsRes.error ??
+    dayModesRes.error;
   if (firstError) {
     throw new Error(firstError.message);
   }
@@ -461,6 +625,9 @@ export async function fetchCloudState(client: SupabaseClient, userId: string) {
     favorites: (favoritesRes.data as FavoriteFoodRow[] | null) ?? [],
     combos: (combosRes.data as SavedComboRow[] | null) ?? [],
     comboItems: (comboItemsRes.data as SavedComboItemRow[] | null) ?? [],
+    customFoods: (customFoodsRes.data as CustomFoodRow[] | null) ?? [],
+    measurements: (measurementsRes.data as BodyMeasurementRow[] | null) ?? [],
+    dayMacroModes: (dayModesRes.data as DayMacroModeRow[] | null) ?? [],
   });
 }
 
@@ -517,6 +684,9 @@ export async function pushCloudState(
   await upsertTable("favorite_foods", bundle.favorites, "user_id,id");
   await upsertTable("saved_combos", bundle.combos, "user_id,id");
   await upsertTable("saved_combo_items", bundle.comboItems, "user_id,combo_id,position");
+  await upsertTable("custom_foods", bundle.customFoods, "user_id,id");
+  await upsertTable("body_measurements", bundle.measurements, "user_id,entry_date");
+  await upsertTable("day_macro_modes", bundle.dayMacroModes, "user_id,entry_date");
 
   await pruneStaleKeys(
     client,
@@ -566,6 +736,27 @@ export async function pushCloudState(
     userId,
     "id",
     bundle.combos.map((r) => r.id)
+  );
+  await pruneStaleKeys(
+    client,
+    "custom_foods",
+    userId,
+    "id",
+    bundle.customFoods.map((r) => r.id)
+  );
+  await pruneStaleKeys(
+    client,
+    "body_measurements",
+    userId,
+    "entry_date",
+    bundle.measurements.map((r) => r.entry_date)
+  );
+  await pruneStaleKeys(
+    client,
+    "day_macro_modes",
+    userId,
+    "entry_date",
+    bundle.dayMacroModes.map((r) => r.entry_date)
   );
 
   // Remove trailing combo items if a combo shrank in item count.

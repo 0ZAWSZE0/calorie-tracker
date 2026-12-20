@@ -44,6 +44,8 @@ export function MealEditorModal({
   const [protein, setProtein] = useState("");
   const [carbs, setCarbs] = useState("");
   const [fat, setFat] = useState("");
+  const [fiber, setFiber] = useState("");
+  const [sodium, setSodium] = useState("");
   const [category, setCategory] = useState<MealCategory>("Breakfast");
   const [errorKey, setErrorKey] = useState<TranslationKey | "">("");
 
@@ -54,6 +56,8 @@ export function MealEditorModal({
       setProtein(typeof entry.proteinG === "number" ? String(entry.proteinG) : "");
       setCarbs(typeof entry.carbsG === "number" ? String(entry.carbsG) : "");
       setFat(typeof entry.fatG === "number" ? String(entry.fatG) : "");
+      setFiber(typeof entry.fiberG === "number" ? String(entry.fiberG) : "");
+      setSodium(typeof entry.sodiumMg === "number" ? String(entry.sodiumMg) : "");
       setCategory(entry.category);
       setErrorKey("");
     }
@@ -80,7 +84,7 @@ export function MealEditorModal({
       return;
     }
 
-    const macroResult = parseMacroInputs(protein, carbs, fat);
+    const macroResult = parseMacroInputs(protein, carbs, fat, fiber, sodium);
     if (macroResult.errorKey) {
       setErrorKey(macroResult.errorKey);
       return;
@@ -214,6 +218,37 @@ export function MealEditorModal({
             </View>
           </View>
 
+          <View style={styles.macroRow}>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroFiberLabel")}</Text>
+              <TextInput
+                value={fiber}
+                onChangeText={(val) => {
+                  setFiber(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+            <View style={styles.macroField}>
+              <Text style={styles.macroLabel}>{t("macroSodiumLabel")}</Text>
+              <TextInput
+                value={sodium}
+                onChangeText={(val) => {
+                  setSodium(val);
+                  if (errorKey) setErrorKey("");
+                }}
+                keyboardType="number-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.macroInput}
+              />
+            </View>
+          </View>
+
           {errorKey ? <Text style={styles.error}>{t(errorKey)}</Text> : null}
 
           <View style={styles.actions}>
@@ -314,6 +349,7 @@ const styles = StyleSheet.create({
   },
   macroField: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   macroLabel: {

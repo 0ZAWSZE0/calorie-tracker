@@ -146,6 +146,8 @@ export function serializeMealsCsv(
     "fat_g",
     "daily_goal_kcal",
     "created_at",
+    "fiber_g",
+    "sodium_mg",
   ].join(",");
 
   const rows: string[] = [header];
@@ -168,6 +170,8 @@ export function serializeMealsCsv(
           csvEscape(entry.fatG),
           csvEscape(dayGoal),
           csvEscape(entry.createdAt),
+          csvEscape(entry.fiberG),
+          csvEscape(entry.sodiumMg),
         ].join(",")
       );
     }
