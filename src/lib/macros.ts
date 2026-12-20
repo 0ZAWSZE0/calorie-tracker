@@ -209,3 +209,21 @@ export function analyzeNutritionLabel(
     proteinRating,
   };
 }
+
+/** Shifts macro distribution on training days (higher carbs, lower fat; calories unchanged). */
+export function applyMacroCycling(
+  baseTargets: MacroTargets,
+  mode: "rest" | "training"
+): MacroTargets {
+  if (mode !== "training") return baseTargets;
+  const baseCalories = baseTargets.proteinG * 4 + baseTargets.carbsG * 4 + baseTargets.fatG * 9;
+  const shiftKcal = Math.round(Math.min(baseCalories * 0.12, Math.max(0, baseTargets.fatG - 25) * 9));
+  if (shiftKcal <= 0) return baseTargets;
+  const fatReductionG = Math.round(shiftKcal / 9);
+  const carbsBoostG = Math.round((fatReductionG * 9) / 4);
+  return {
+    proteinG: baseTargets.proteinG,
+    carbsG: Math.max(0, baseTargets.carbsG + carbsBoostG),
+    fatG: Math.max(20, baseTargets.fatG - fatReductionG),
+  };
+}

@@ -23,6 +23,7 @@ import {
 import {
   buildMonthCalendar,
   calculateLoggingStreak,
+  isMinorOverage,
   isWithinToleranceBand,
   resolveDayGoal,
 } from "../src/lib/calendar";
@@ -33,6 +34,11 @@ import {
   getPreviousDayMealsSummary,
   hasAllCopiedMeals,
 } from "../src/lib/copyMeals";
+import {
+  calculateRecipeSummary,
+  customFoodToStarterItem,
+  sanitizeCustomFoods,
+} from "../src/lib/customFoods";
 import { clampDateToToday, isFutureISODate, shiftISODate, shiftMonthKey } from "../src/lib/date";
 import {
   estimateExerciseCalories,
@@ -52,10 +58,12 @@ import {
   searchFoodLibrary,
   STARTER_FOOD_LIBRARY,
 } from "../src/lib/foodLibrary";
+import { classifyGi, getFoodGiInfo } from "../src/lib/foodMeta";
 import { detectInitialLanguage, TRANSLATIONS, translate } from "../src/lib/i18n";
 import { calculateWeeklyInsight } from "../src/lib/insights";
 import {
   analyzeNutritionLabel,
+  applyMacroCycling,
   calculateMacroTargets,
   calculateProteinDensity,
   classifyProteinDensity,
@@ -64,12 +72,17 @@ import {
   sumDayMacros,
 } from "../src/lib/macros";
 import {
+  sanitizeMeasurementsMap,
+  summarizeMeasurements,
+} from "../src/lib/measurements";
+import {
   buildComboFromEntries,
   cloneComboToMealEntries,
   sanitizeSavedMeals,
   summarizeComboNutrition,
 } from "../src/lib/mealTemplates";
 import { calculateCaloriePlan } from "../src/lib/planner";
+import { parseQuickMealText } from "../src/lib/quickParse";
 import {
   buildQuickFoodSuggestions,
   isFavoriteMatch,
@@ -897,4 +910,117 @@ test("Chinese food database has valid unique entries, sources, pinyin search, an
   assert.equal(scaled200.calories, 232);
   assert.equal(scaled200.grams, 200);
   assert.ok(scaled200.name.includes("200g"));
+});
+
+test("zero-shame minor overage and training/rest macro cycling work cleanly", () => {
+  assert.equal(isMinorOverage(2000, 2000), false);
+  assert.equal(isMinorOverage(2080, 2000), true);
+  assert.equal(isMinorOverage(2200, 2000), true);
+  assert.equal(isMinorOverage(2201, 2000), false);
+  assert.equal(isMinorOverage(1800, 0), false);
+
+  const base = calculateMacroTargets(2000, 70, "loseMild");
+  assert.deepEqual(applyMacroCycling(base, "rest"), base);
+  const training = applyMacroCycling(base, "training");
+  assert.equal(training.proteinG, base.proteinG);
+  assert.ok(training.carbsG > base.carbsG);
+  assert.ok(training.fatG < base.fatG);
+  const baseKcal = base.proteinG * 4 + base.carbsG * 4 + base.fatG * 9;
+  const trainingKcal = training.proteinG * 4 + training.carbsG * 4 + training.fatG * 9;
+  assert.ok(Math.abs(trainingKcal - baseKcal) <= 10);
+});
+
+test("GI metadata follows WS/T 652-2019 thresholds", () => {
+  assert.equal(classifyGi(36), "low");
+  assert.equal(classifyGi(55), "low");
+  assert.equal(classifyGi(56), "medium");
+  assert.equal(classifyGi(70), "medium");
+  assert.equal(classifyGi(71), "high");
+  assert.deepEqual(getFoodGiInfo("white-rice-bowl"), { gi: 83, level: "high" });
+  assert.deepEqual(getFoodGiInfo("apple-medium"), { gi: 36, level: "low" });
+  assert.equal(getFoodGiInfo("chicken-breast-raw"), null);
+});
+
+test("offline Quick Parse resolves gram, count, pinyin, and custom food text", () => {
+  const riceHits = parseQuickMealText("200g 米饭", "zh-CN");
+  assert.ok(riceHits.length > 0);
+  const rice = riceHits.find((h) => h.item.id === "white-rice-bowl");
+  assert.ok(rice);
+  assert.equal(rice.grams, 200);
+  assert.equal(rice.calories, 232);
+
+  const pinyinHits = parseQuickMealText("mifan 180g", "zh-CN");
+  assert.ok(pinyinHits.some((h) => h.item.id === "white-rice-bowl" && h.grams === 180));
+
+  const eggHits = parseQuickMealText("2 鸡蛋", "zh-CN");
+  assert.ok(eggHits.length > 0);
+  assert.equal(eggHits[0].item.id, "boiled-egg-2");
+  assert.ok(eggHits[0].calories >= 120);
+
+  const customItem = customFoodToStarterItem({
+    id: "custom-bento",
+    name: "Homemade Bento",
+    servingLabel: "1 box",
+    defaultServingG: 300,
+    category: "Lunch",
+    per100g: { calories: 150, proteinG: 12, carbsG: 18, fatG: 3 },
+    isRecipe: true,
+    servings: 2,
+    createdAt: "2026-12-20T00:00:00.000Z",
+  });
+  const customHits = parseQuickMealText("300g bento", "en", [customItem]);
+  assert.equal(customHits[0]?.item.id, "custom-bento");
+  assert.equal(customHits[0]?.calories, 450);
+  assert.deepEqual(parseQuickMealText("   ", "en"), []);
+});
+
+test("custom foods, recipe builder math, body measurements, and backup round-trip", () => {
+  const sanitizedFoods = sanitizeCustomFoods([
+    {
+      id: "cf-1",
+      name: "Oat Shake",
+      servingLabel: "1 cup",
+      defaultServingG: 250,
+      category: "Breakfast",
+      per100g: { calories: 90, proteinG: 6, carbsG: 12, fatG: 2 },
+      isRecipe: false,
+      createdAt: "2026-12-20T00:00:00.000Z",
+    },
+    { id: "cf-1", name: "Duplicate", servingLabel: "1", defaultServingG: 100, category: "Lunch", per100g: { calories: 100, proteinG: 0, carbsG: 0, fatG: 0 } },
+    { id: "bad", name: "", per100g: { calories: 100 } },
+  ]);
+  assert.equal(sanitizedFoods.length, 1);
+
+  const recipe = calculateRecipeSummary(
+    [
+      { foodId: "a", name: "Rice", grams: 200, calories: 232, proteinG: 5.2, carbsG: 51.8, fatG: 0.6 },
+      { foodId: "b", name: "Chicken", grams: 200, calories: 266, proteinG: 49.2, carbsG: 0, fatG: 5.0 },
+    ],
+    2
+  );
+  assert.equal(recipe.totalGrams, 400);
+  assert.equal(recipe.servingGrams, 200);
+  assert.equal(recipe.perServingCalories, 249);
+  assert.equal(recipe.perServingProteinG, 27.2);
+  assert.equal(recipe.per100g.calories, 125);
+
+  const measurements = sanitizeMeasurementsMap({
+    "2026-12-01": { waistCm: 82.04, bodyFatPct: 20.4, armCm: 999 },
+    "2026-12-20": { waistCm: 80.0, bodyFatPct: 19.0 },
+    "bad-date": { waistCm: 75 },
+  });
+  assert.equal(Object.keys(measurements).length, 2);
+  assert.equal(measurements["2026-12-01"].armCm, undefined);
+  const summary = summarizeMeasurements(measurements);
+  const waist = summary.find((r) => r.key === "waistCm");
+  assert.equal(waist?.latest, 80);
+  assert.equal(waist?.deltaFromFirst, -2);
+
+  const sample = buildSampleDataset("2026-12-20", "en");
+  sample.customFoods = sanitizedFoods;
+  const restored = parseBackupJson(serializeBackupJson(sample, "2026-12-20T12:00:00.000Z"));
+  assert.equal(restored.errorKey, "");
+  assert.equal(restored.state?.customFoods.length, 1);
+  assert.ok(Object.keys(restored.state?.measurementsByDate ?? {}).length >= 3);
+  assert.ok(Object.values(restored.state?.dayModeByDate ?? {}).includes("training"));
 });

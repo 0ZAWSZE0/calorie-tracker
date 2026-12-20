@@ -8,6 +8,7 @@ import {
   buildMonthCalendar,
   formatMonthLabel,
   getDayStatus,
+  isMinorOverage,
   sumDayCalories,
   type DayStatus,
 } from "../../lib/calendar";
@@ -203,6 +204,10 @@ export default function CalendarScreen() {
               <Text style={styles.legendText}>{t("calendarStatusWithin")}</Text>
             </View>
             <View style={styles.legendItem}>
+              <View style={[styles.dot, { backgroundColor: COLORS.warning }]} />
+              <Text style={styles.legendText}>{t("calendarStatusClose")}</Text>
+            </View>
+            <View style={styles.legendItem}>
               <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
               <Text style={styles.legendText}>{t("calendarStatusOver")}</Text>
             </View>
@@ -227,6 +232,7 @@ export default function CalendarScreen() {
               }
               const { day } = cell;
               const isSelected = day.date === activeCalendarDate;
+              const minorOver = day.status === "over" && isMinorOverage(day.consumed, day.goal);
               return (
                 <View key={cell.key} style={styles.cellSlot}>
                   <Pressable
@@ -238,14 +244,17 @@ export default function CalendarScreen() {
                             date: day.date,
                             consumed: day.consumed,
                             goal: day.goal,
-                            status: getStatusLabel(day.status),
+                            status: minorOver
+                              ? t("calendarStatusClose")
+                              : getStatusLabel(day.status),
                           })
                         : t("calendarDayEmptyAria", { date: day.date })
                     }
                     style={[
                       styles.dayCell,
                       day.status === "within" && styles.dayWithin,
-                      day.status === "over" && styles.dayOver,
+                      minorOver && styles.dayMinorOver,
+                      day.status === "over" && !minorOver && styles.dayOver,
                       isSelected && styles.daySelected,
                     ]}
                   >
@@ -253,7 +262,8 @@ export default function CalendarScreen() {
                       style={[
                         styles.dayNum,
                         day.status === "within" && styles.dayNumWithin,
-                        day.status === "over" && styles.dayNumOver,
+                        minorOver && styles.dayNumMinorOver,
+                        day.status === "over" && !minorOver && styles.dayNumOver,
                         day.isToday && styles.dayNumToday,
                       ]}
                     >
@@ -263,7 +273,8 @@ export default function CalendarScreen() {
                       style={[
                         styles.dayKcal,
                         day.status === "within" && styles.dayNumWithin,
-                        day.status === "over" && styles.dayNumOver,
+                        minorOver && styles.dayNumMinorOver,
+                        day.status === "over" && !minorOver && styles.dayNumOver,
                       ]}
                       numberOfLines={1}
                     >
@@ -509,6 +520,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerBg,
     borderColor: "#EFC1BC",
   },
+  dayMinorOver: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDE68A",
+  },
   daySelected: {
     borderWidth: 2,
     borderColor: COLORS.accent,
@@ -520,6 +535,9 @@ const styles = StyleSheet.create({
   },
   dayNumWithin: {
     color: "#155C3F",
+  },
+  dayNumMinorOver: {
+    color: "#B45309",
   },
   dayNumOver: {
     color: COLORS.danger,

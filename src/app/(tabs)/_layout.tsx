@@ -9,7 +9,7 @@ import { useTracker } from "../../context/TrackerContext";
 export default function TabLayout() {
   const { t } = useTracker();
   const insets = useSafeAreaInsets();
-  const bottomPadding = Math.max(insets.bottom, 8);
+  const bottomPadding = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
@@ -19,13 +19,15 @@ export default function TabLayout() {
         tabBarStyle: {
           backgroundColor: COLORS.surface,
           borderTopColor: COLORS.border,
-          height: 56 + bottomPadding,
+          height: 62 + bottomPadding,
           paddingBottom: bottomPadding,
           paddingTop: 6,
         },
         tabBarLabelStyle: {
           fontSize: 11,
           fontWeight: "600",
+          lineHeight: 14,
+          marginBottom: 2,
         },
         headerStyle: {
           backgroundColor: COLORS.surface,

@@ -47,6 +47,16 @@ export function isWithinToleranceBand(
   return consumed >= min && consumed <= max;
 }
 
+/** True when intake exceeds the goal by up to toleranceRatio (default +10%) — calm amber band. */
+export function isMinorOverage(
+  consumed: number,
+  goal: number,
+  toleranceRatio = 0.1
+): boolean {
+  if (!Number.isFinite(goal) || goal <= 0) return false;
+  return consumed > goal && consumed <= goal * (1 + toleranceRatio);
+}
+
 export function sanitizeGoalMap(rawMap: unknown): Record<string, number> {
   if (!rawMap || typeof rawMap !== "object") return {};
   const clean: Record<string, number> = {};

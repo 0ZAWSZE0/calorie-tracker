@@ -7,6 +7,7 @@ interface CalorieRingProps {
   remainingKcal: number;
   percentRaw: number;
   isOver: boolean;
+  isOverMajor?: boolean;
   label: string;
   unit: string;
   size?: number;
@@ -18,6 +19,7 @@ export function CalorieRing({
   remainingKcal,
   percentRaw,
   isOver,
+  isOverMajor = true,
   label,
   unit,
   size = 124,
@@ -33,7 +35,9 @@ export function CalorieRing({
   const ringColor =
     colorOverride ??
     (isOver
-      ? COLORS.danger
+      ? isOverMajor
+        ? COLORS.danger
+        : COLORS.warning
       : percentRaw >= 85
         ? COLORS.warning
         : COLORS.accent);
@@ -66,7 +70,13 @@ export function CalorieRing({
         <Text style={styles.caption} numberOfLines={1}>
           {label}
         </Text>
-        <Text style={[styles.value, isOver && !colorOverride && styles.overValue]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.value,
+            isOver && !colorOverride && (isOverMajor ? styles.overValue : styles.overMinorValue),
+          ]}
+          numberOfLines={1}
+        >
           {Math.abs(remainingKcal)}
         </Text>
         <Text style={styles.unit}>{unit}</Text>
@@ -102,6 +112,9 @@ const styles = StyleSheet.create({
   },
   overValue: {
     color: COLORS.danger,
+  },
+  overMinorValue: {
+    color: COLORS.warning,
   },
   unit: {
     fontSize: 11,

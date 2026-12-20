@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { customFoodToStarterItem } from "../lib/customFoods";
 import {
   FOOD_GROUPS,
   scaleFoodByGrams,
@@ -27,10 +28,13 @@ import {
   type FoodState,
   type StarterFoodItem,
 } from "../lib/foodLibrary";
+import { getFoodGiInfo } from "../lib/foodMeta";
 import type { TranslationKey } from "../lib/i18n";
 import { calculateProteinDensity, classifyProteinDensity } from "../lib/macros";
+import { CustomFoodModal } from "./CustomFoodModal";
 
 type PortionMode = "multiplier" | "per100" | "custom";
+type LibraryGroupFilter = FoodGroup | "All" | "custom";
 
 const GROUP_LABEL_KEYS: Record<FoodGroup, TranslationKey> = {
   grains: "foodLibraryGroupGrains",
@@ -67,13 +71,14 @@ export function FoodLibraryModal({
   onSelectFood,
   onQuickAddFood,
 }: FoodLibraryModalProps) {
-  const { language, t } = useTracker();
+  const { language, state, deleteCustomFood, t } = useTracker();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
-  const [groupFilter, setGroupFilter] = useState<FoodGroup | "All">("All");
+  const [groupFilter, setGroupFilter] = useState<LibraryGroupFilter>("All");
   const [portionMode, setPortionMode] = useState<PortionMode>("multiplier");
   const [multiplier, setMultiplier] = useState<number>(1);
   const [customGramsInput, setCustomGramsInput] = useState("100");
+  const [showCustomModal, setShowCustomModal] = useState(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -82,12 +87,36 @@ export function FoodLibraryModal({
     setPortionMode("multiplier");
     setMultiplier(1);
     setCustomGramsInput("100");
+    setShowCustomModal(false);
   }, [visible]);
 
-  const results = useMemo(
-    () => searchFoodLibrary(query, "All", language, groupFilter),
-    [query, groupFilter, language]
+  const customStarterItems = useMemo(
+    () => state.customFoods.map(customFoodToStarterItem),
+    [state.customFoods]
   );
+
+  const customFoodIds = useMemo(
+    () => new Set(state.customFoods.map((item) => item.id)),
+    [state.customFoods]
+  );
+
+  const results = useMemo(() => {
+    const qLower = query.trim().toLowerCase();
+    const matchingCustom = qLower
+      ? customStarterItems.filter((item) =>
+          item.name[language].toLowerCase().includes(qLower)
+        )
+      : customStarterItems;
+
+    if (groupFilter === "custom") {
+      return matchingCustom;
+    }
+    const base = searchFoodLibrary(query, "All", language, groupFilter);
+    if (groupFilter === "All") {
+      return [...matchingCustom, ...base];
+    }
+    return base;
+  }, [query, groupFilter, language, customStarterItems]);
 
   const parsedCustomGrams = useMemo(() => {
     const num = Number.parseFloat(customGramsInput.trim());
@@ -117,72 +146,93 @@ export function FoodLibraryModal({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
-        style={styles.backdrop}
+    <>
+      <Modal
+        visible={visible && !showCustomModal}
+        transparent
+        animationType="slide"
+        onRequestClose={onClose}
       >
-        <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
-          <View style={styles.headerRow}>
-            <View style={styles.headerTextCol}>
-              <Text style={styles.title}>{t("foodLibraryTitle")}</Text>
-              <Text style={styles.subtitle}>
-                {t("foodLibrarySubtitleCount", { count: results.length })}
-              </Text>
-            </View>
-            <Pressable
-              onPress={onClose}
-              accessibilityRole="button"
-              accessibilityLabel={t("cancelButton")}
-              style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
-            >
-              <Ionicons name="close" size={20} color={COLORS.text} />
-            </Pressable>
-          </View>
-
-          <View style={styles.searchWrap}>
-            <Ionicons name="search-outline" size={18} color={COLORS.muted} />
-            <TextInput
-              value={query}
-              onChangeText={setQuery}
-              placeholder={t("foodLibrarySearchPlaceholderCn", {
-                count: STARTER_FOOD_LIBRARY.length,
-              })}
-              placeholderTextColor={COLORS.muted}
-              autoCorrect={false}
-              style={styles.searchInput}
-            />
-            {query.length > 0 ? (
-              <Pressable onPress={() => setQuery("")} accessibilityRole="button">
-                <Ionicons name="close-circle" size={18} color={COLORS.muted} />
-              </Pressable>
-            ) : null}
-          </View>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}
-            style={styles.filterScroll}
-          >
-            {(["All", ...FOOD_GROUPS] as const).map((grp) => {
-              const selected = grp === groupFilter;
-              return (
+        <KeyboardAvoidingView
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+          style={styles.backdrop}
+        >
+          <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
+            <View style={styles.headerRow}>
+              <View style={styles.headerTextCol}>
+                <Text style={styles.title}>{t("foodLibraryTitle")}</Text>
+                <Text style={styles.subtitle}>
+                  {t("foodLibrarySubtitleCount", { count: results.length })}
+                </Text>
+              </View>
+              <View style={styles.headerActions}>
                 <Pressable
-                  key={grp}
-                  onPress={() => setGroupFilter(grp)}
+                  onPress={() => setShowCustomModal(true)}
                   accessibilityRole="button"
-                  style={[styles.filterChip, selected && styles.filterChipActive]}
+                  style={({ pressed }) => [styles.newCustomBtn, pressed && styles.addBtnPressed]}
                 >
-                  <Text
-                    style={[styles.filterChipText, selected && styles.filterChipTextActive]}
-                  >
-                    {grp === "All" ? t("copyAllCategories") : t(GROUP_LABEL_KEYS[grp])}
+                  <Text style={styles.newCustomBtnText} numberOfLines={1}>
+                    {t("foodLibraryNewCustomBtn")}
                   </Text>
                 </Pressable>
-              );
-            })}
-          </ScrollView>
+                <Pressable
+                  onPress={onClose}
+                  accessibilityRole="button"
+                  accessibilityLabel={t("cancelButton")}
+                  style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
+                >
+                  <Ionicons name="close" size={20} color={COLORS.text} />
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.searchWrap}>
+              <Ionicons name="search-outline" size={18} color={COLORS.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder={t("foodLibrarySearchPlaceholderCn", {
+                  count: STARTER_FOOD_LIBRARY.length + state.customFoods.length,
+                })}
+                placeholderTextColor={COLORS.muted}
+                autoCorrect={false}
+                style={styles.searchInput}
+              />
+              {query.length > 0 ? (
+                <Pressable onPress={() => setQuery("")} accessibilityRole="button">
+                  <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterRow}
+              style={styles.filterScroll}
+            >
+              {(["All", "custom", ...FOOD_GROUPS] as const).map((grp) => {
+                const selected = grp === groupFilter;
+                return (
+                  <Pressable
+                    key={grp}
+                    onPress={() => setGroupFilter(grp)}
+                    accessibilityRole="button"
+                    style={[styles.filterChip, selected && styles.filterChipActive]}
+                  >
+                    <Text
+                      style={[styles.filterChipText, selected && styles.filterChipTextActive]}
+                    >
+                      {grp === "All"
+                        ? t("copyAllCategories")
+                        : grp === "custom"
+                          ? t("foodLibraryGroupCustom")
+                          : t(GROUP_LABEL_KEYS[grp])}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
 
           <View style={styles.portionRow}>
             <View style={styles.portionGroup}>
@@ -275,6 +325,8 @@ export function FoodLibraryModal({
               const densityRating =
                 proteinDensity !== null ? classifyProteinDensity(proteinDensity) : null;
               const stateKey = STATE_LABEL_KEYS[item.state];
+              const isCustom = customFoodIds.has(item.id);
+              const giInfo = isCustom ? null : getFoodGiInfo(item.id);
 
               return (
                 <View style={styles.rowCard}>
@@ -298,18 +350,22 @@ export function FoodLibraryModal({
                       <View
                         style={[
                           styles.sourceBadge,
-                          item.source === "CFCT-6" && styles.sourceCfct,
-                          item.source === "USDA" && styles.sourceUsda,
+                          isCustom && styles.sourceCustom,
+                          !isCustom && item.source === "CFCT-6" && styles.sourceCfct,
+                          !isCustom && item.source === "USDA" && styles.sourceUsda,
                         ]}
                       >
                         <Text
                           style={[
                             styles.sourceBadgeText,
-                            item.source === "CFCT-6" && styles.sourceCfctText,
-                            item.source === "USDA" && styles.sourceUsdaText,
+                            isCustom && styles.sourceCustomText,
+                            !isCustom && item.source === "CFCT-6" && styles.sourceCfctText,
+                            !isCustom && item.source === "USDA" && styles.sourceUsdaText,
                           ]}
                         >
-                          {t(SOURCE_LABEL_KEYS[item.source])}
+                          {isCustom
+                            ? t("foodLibraryGroupCustom")
+                            : t(SOURCE_LABEL_KEYS[item.source])}
                         </Text>
                       </View>
                     </View>
@@ -326,6 +382,34 @@ export function FoodLibraryModal({
                           fat: scaled.fatG,
                         })}
                       </Text>
+                      {giInfo ? (
+                        <View
+                          style={[
+                            styles.giPill,
+                            giInfo.level === "low" && styles.giLow,
+                            giInfo.level === "medium" && styles.giMedium,
+                            giInfo.level === "high" && styles.giHigh,
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.giText,
+                              giInfo.level === "low" && styles.giLowText,
+                              giInfo.level === "medium" && styles.giMediumText,
+                              giInfo.level === "high" && styles.giHighText,
+                            ]}
+                          >
+                            {t(
+                              giInfo.level === "low"
+                                ? "foodGiLow"
+                                : giInfo.level === "medium"
+                                  ? "foodGiMedium"
+                                  : "foodGiHigh",
+                              { gi: giInfo.gi }
+                            )}
+                          </Text>
+                        </View>
+                      ) : null}
                       {proteinDensity !== null && densityRating ? (
                         <View
                           style={[
@@ -348,17 +432,31 @@ export function FoodLibraryModal({
                     </View>
                   </Pressable>
 
-                  <Pressable
-                    onPress={() => {
-                      onQuickAddFood(item, multiplier, gramsArg);
-                      onClose();
-                    }}
-                    accessibilityRole="button"
-                    accessibilityLabel={t("foodLibraryQuickAddAria", { name: scaled.name })}
-                    style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
-                  >
-                    <Ionicons name="add" size={22} color={COLORS.accent} />
-                  </Pressable>
+                  <View style={styles.rowActions}>
+                    {isCustom ? (
+                      <Pressable
+                        onPress={() => deleteCustomFood(item.id)}
+                        accessibilityRole="button"
+                        accessibilityLabel={t("customFoodDeleteAria", {
+                          name: item.name[language],
+                        })}
+                        style={styles.deleteBtn}
+                      >
+                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      onPress={() => {
+                        onQuickAddFood(item, multiplier, gramsArg);
+                        onClose();
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={t("foodLibraryQuickAddAria", { name: scaled.name })}
+                      style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
+                    >
+                      <Ionicons name="add" size={22} color={COLORS.accent} />
+                    </Pressable>
+                  </View>
                 </View>
               );
             }}
@@ -367,7 +465,12 @@ export function FoodLibraryModal({
           <Text style={styles.sourceFooter}>{t("foodLibrarySourceFooter")}</Text>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+      </Modal>
+      <CustomFoodModal
+        visible={showCustomModal}
+        onClose={() => setShowCustomModal(false)}
+      />
+    </>
   );
 }
 
@@ -396,6 +499,26 @@ const styles = StyleSheet.create({
   headerTextCol: {
     flex: 1,
     gap: 2,
+  },
+  headerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  newCustomBtn: {
+    minHeight: 32,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  newCustomBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.accent,
   },
   title: {
     fontSize: 17,
@@ -598,6 +721,10 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.infoBg,
     borderColor: COLORS.infoBorder,
   },
+  sourceCustom: {
+    backgroundColor: "#F5F3FF",
+    borderColor: "#DDD6FE",
+  },
   sourceBadgeText: {
     fontSize: 9,
     fontWeight: "700",
@@ -608,6 +735,55 @@ const styles = StyleSheet.create({
   },
   sourceUsdaText: {
     color: COLORS.infoText,
+  },
+  sourceCustomText: {
+    color: "#6D28D9",
+  },
+  giPill: {
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  giLow: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
+  },
+  giMedium: {
+    backgroundColor: "#FFFBEB",
+    borderColor: "#FDE68A",
+  },
+  giHigh: {
+    backgroundColor: COLORS.dangerBg,
+    borderColor: COLORS.dangerBorder,
+  },
+  giText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  giLowText: {
+    color: COLORS.accent,
+  },
+  giMediumText: {
+    color: "#B45309",
+  },
+  giHighText: {
+    color: COLORS.danger,
+  },
+  rowActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  deleteBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    justifyContent: "center",
+    alignItems: "center",
   },
   itemMeta: {
     fontSize: 12,

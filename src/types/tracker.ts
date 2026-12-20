@@ -96,6 +96,45 @@ export interface FastingState {
   completedCount: number;
 }
 
+export type DayMacroMode = "rest" | "training";
+
+export interface BodyMeasurementEntry {
+  waistCm?: number;
+  hipCm?: number;
+  chestCm?: number;
+  thighCm?: number;
+  armCm?: number;
+  bodyFatPct?: number;
+}
+
+export interface RecipeIngredient {
+  foodId: string;
+  name: string;
+  grams: number;
+  calories: number;
+  proteinG: number;
+  carbsG: number;
+  fatG: number;
+}
+
+export interface CustomFoodItem {
+  id: string;
+  name: string;
+  servingLabel: string;
+  defaultServingG: number;
+  category: MealCategory;
+  per100g: {
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+  };
+  isRecipe?: boolean;
+  servings?: number;
+  ingredients?: RecipeIngredient[];
+  createdAt: string;
+}
+
 export interface TrackerState {
   goal: number;
   entriesByDate: Record<string, MealEntry[]>;
@@ -104,6 +143,9 @@ export interface TrackerState {
   targetWeightKg: number | null;
   exerciseByDate: Record<string, ExerciseEntry[]>;
   savedMeals: SavedMealCombo[];
+  customFoods: CustomFoodItem[];
+  measurementsByDate: Record<string, BodyMeasurementEntry>;
+  dayModeByDate: Record<string, DayMacroMode>;
   waterMlByDate: Record<string, number>;
   waterGoalMl: number;
   fastingState: FastingState;

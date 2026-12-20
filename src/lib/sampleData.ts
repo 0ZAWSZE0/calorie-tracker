@@ -327,6 +327,16 @@ export function buildSampleDataset(
     targetWeightKg: 65.0,
     exerciseByDate,
     savedMeals,
+    customFoods: [],
+    measurementsByDate: {
+      [shiftISODate(todayISO, -20)]: { waistCm: 82.0, hipCm: 97.0, chestCm: 96.5, bodyFatPct: 20.4 },
+      [shiftISODate(todayISO, -13)]: { waistCm: 81.2, hipCm: 96.6, chestCm: 96.4, bodyFatPct: 19.9 },
+      [shiftISODate(todayISO, -6)]: { waistCm: 80.5, hipCm: 96.3, chestCm: 96.3, bodyFatPct: 19.4 },
+      [todayISO]: { waistCm: 80.0, hipCm: 96.0, chestCm: 96.2, bodyFatPct: 19.0 },
+    },
+    dayModeByDate: {
+      [shiftISODate(todayISO, -1)]: "training",
+    },
     waterMlByDate,
     waterGoalMl: DEFAULT_WATER_GOAL_ML,
     fastingState: {

@@ -25,6 +25,9 @@ import {
 import { clampDailyWater, sanitizeWaterGoal } from "../lib/water";
 import { round1, sanitizeTargetWeight } from "../lib/weight";
 import type {
+  BodyMeasurementEntry,
+  CustomFoodItem,
+  DayMacroMode,
   ExerciseEntry,
   FastingProtocol,
   FitnessGoal,
@@ -88,6 +91,11 @@ interface TrackerContextValue {
   applyCaloriePlan: (profile: UserProfile) => CaloriePlanResult;
   applyAdaptiveGoal: (targetCalories: number) => void;
   setCustomGoal: (goal: number) => void;
+  setDayMacroMode: (date: string, mode: DayMacroMode) => void;
+  saveCustomFood: (input: Omit<CustomFoodItem, "id" | "createdAt">) => CustomFoodItem;
+  deleteCustomFood: (foodId: string) => void;
+  upsertMeasurement: (date: string, entry: BodyMeasurementEntry) => void;
+  deleteMeasurement: (date: string) => void;
   loadSampleData: () => void;
   importBackupState: (nextState: TrackerState) => void;
   clearAllData: () => void;
@@ -586,6 +594,73 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     [persistUpdate, selectedDate]
   );
 
+  const setDayMacroMode = useCallback(
+    (date: string, mode: DayMacroMode) => {
+      if (!isValidISODate(date)) return;
+      persistUpdate((prev) => ({
+        ...prev,
+        dayModeByDate: {
+          ...prev.dayModeByDate,
+          [date]: mode,
+        },
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const saveCustomFood = useCallback(
+    (input: Omit<CustomFoodItem, "id" | "createdAt">): CustomFoodItem => {
+      const created: CustomFoodItem = {
+        ...input,
+        id: createId("custom"),
+        name: input.name.trim(),
+        createdAt: new Date().toISOString(),
+      };
+      persistUpdate((prev) => ({
+        ...prev,
+        customFoods: [created, ...prev.customFoods],
+      }));
+      return created;
+    },
+    [persistUpdate]
+  );
+
+  const deleteCustomFood = useCallback(
+    (foodId: string) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        customFoods: prev.customFoods.filter((item) => item.id !== foodId),
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const upsertMeasurement = useCallback(
+    (date: string, entry: BodyMeasurementEntry) => {
+      if (!isValidISODate(date)) return;
+      persistUpdate((prev) => ({
+        ...prev,
+        measurementsByDate: {
+          ...prev.measurementsByDate,
+          [date]: entry,
+        },
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const deleteMeasurement = useCallback(
+    (date: string) => {
+      persistUpdate((prev) => {
+        if (!Object.prototype.hasOwnProperty.call(prev.measurementsByDate, date)) return prev;
+        const next = { ...prev.measurementsByDate };
+        delete next[date];
+        return { ...prev, measurementsByDate: next };
+      });
+    },
+    [persistUpdate]
+  );
+
   const replaceTrackerState = useCallback((nextState: TrackerState) => {
     setState(nextState);
     void saveTrackerState(nextState);
@@ -641,6 +716,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       applyCaloriePlan,
       applyAdaptiveGoal,
       setCustomGoal,
+      setDayMacroMode,
+      saveCustomFood,
+      deleteCustomFood,
+      upsertMeasurement,
+      deleteMeasurement,
       loadSampleData,
       importBackupState,
       clearAllData,
@@ -679,6 +759,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       applyCaloriePlan,
       applyAdaptiveGoal,
       setCustomGoal,
+      setDayMacroMode,
+      saveCustomFood,
+      deleteCustomFood,
+      upsertMeasurement,
+      deleteMeasurement,
       loadSampleData,
       importBackupState,
       clearAllData,

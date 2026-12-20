@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { AppCard } from "../../components/AppCard";
+import { MeasurementsView } from "../../components/MeasurementsView";
 import { WeeklyInsightCard } from "../../components/WeeklyInsightCard";
 import { WeightTrendChart } from "../../components/WeightTrendChart";
 import { COLORS, RADII } from "../../constants/theme";
@@ -27,7 +28,7 @@ import {
 } from "../../lib/weight";
 import type { WeightRangeKey } from "../../types/tracker";
 
-type WeightSubTab = "trend" | "log";
+type WeightSubTab = "trend" | "body" | "log";
 
 const RANGE_OPTIONS: ReadonlyArray<{ key: WeightRangeKey; labelKey: TranslationKey }> = [
   { key: "7d", labelKey: "weightRange7d" },
@@ -179,6 +180,7 @@ export default function WeightScreen() {
           {(
             [
               { key: "trend" as const, labelKey: "weightTabTrend" as const },
+              { key: "body" as const, labelKey: "weightTabBody" as const },
               { key: "log" as const, labelKey: "weightTabLog" as const },
             ] as const
           ).map((item) => {
@@ -354,6 +356,8 @@ export default function WeightScreen() {
 
             <WeeklyInsightCard referenceDate={getTodayISO()} />
           </>
+        ) : subTab === "body" ? (
+          <MeasurementsView />
         ) : (
           <>
             <AppCard style={styles.compactCard}>

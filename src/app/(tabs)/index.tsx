@@ -22,13 +22,14 @@ import {
   WATER_COLORS,
 } from "../../constants/theme";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
-import { sumDayCalories } from "../../lib/calendar";
+import { isMinorOverage, sumDayCalories } from "../../lib/calendar";
 import { confirmAction } from "../../lib/confirm";
 import { getPreviousDayMealsSummary } from "../../lib/copyMeals";
 import { sumDayExerciseCalories } from "../../lib/exercise";
 import { calculateFastingProgress, formatDurationHM } from "../../lib/fasting";
 import { scaleFoodByGrams, scaleStarterFood, type StarterFoodItem } from "../../lib/foodLibrary";
 import {
+  applyMacroCycling,
   calculateMacroTargets,
   calculateProteinDensity,
   hasMacroValues,
@@ -67,6 +68,7 @@ export default function TodayScreen() {
     clearDay,
     adjustWater,
     toggleFavoriteFood,
+    setDayMacroMode,
     clearAllData,
     t,
   } = useTracker();
@@ -117,13 +119,19 @@ export default function TodayScreen() {
   const netCalories = consumed - burned;
   const dayMacros = useMemo(() => sumDayMacros(entries), [entries]);
   const dayGoal = getGoalForDate(selectedDate);
-  const macroTargets = useMemo(
+  const dayMode = state.dayModeByDate[selectedDate] ?? "rest";
+  const baseMacroTargets = useMemo(
     () => calculateMacroTargets(dayGoal, state.profile?.weightKg, state.profile?.goal),
     [dayGoal, state.profile?.weightKg, state.profile?.goal]
+  );
+  const macroTargets = useMemo(
+    () => applyMacroCycling(baseMacroTargets, dayMode),
+    [baseMacroTargets, dayMode]
   );
   const effectiveBudget = dayGoal + burned;
   const diff = effectiveBudget - consumed;
   const isOver = diff < 0;
+  const isOverMajor = isOver && !isMinorOverage(consumed, effectiveBudget);
   const rawPercent =
     effectiveBudget > 0 ? Math.max(0, Math.round((consumed / effectiveBudget) * 100)) : 0;
   const proteinRemaining = Math.max(0, Math.round(macroTargets.proteinG - dayMacros.proteinG));
@@ -394,6 +402,7 @@ export default function TodayScreen() {
                     remainingKcal={diff}
                     percentRaw={rawPercent}
                     isOver={isOver}
+                    isOverMajor={isOverMajor}
                     label={t(isOver ? "ringOverLabel" : "ringRemainingLabel")}
                     unit={t("unitKcal")}
                   />
@@ -421,13 +430,45 @@ export default function TodayScreen() {
                     {dayGoal} {t("unitKcal")}
                   </Text>
                 </View>
-                {state.plannedGoalType ? (
-                  <View style={styles.goalBadge}>
-                    <Text style={styles.goalBadgeText} numberOfLines={1}>
-                      {t(GOAL_NAME_KEY_MAP[state.plannedGoalType])}
+                <View style={styles.badgeRow}>
+                  {state.plannedGoalType ? (
+                    <View style={styles.goalBadge}>
+                      <Text style={styles.goalBadgeText} numberOfLines={1}>
+                        {t(GOAL_NAME_KEY_MAP[state.plannedGoalType])}
+                      </Text>
+                    </View>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("dayModeToggleAria")}
+                    onPress={() =>
+                      setDayMacroMode(
+                        selectedDate,
+                        dayMode === "rest" ? "training" : "rest"
+                      )
+                    }
+                    style={({ pressed }) => [
+                      styles.dayModePill,
+                      dayMode === "training" && styles.dayModePillActive,
+                      pressed && styles.actionPressed,
+                    ]}
+                  >
+                    <Ionicons
+                      name={dayMode === "training" ? "barbell-outline" : "moon-outline"}
+                      size={11}
+                      color={dayMode === "training" ? COLORS.infoText : COLORS.muted}
+                    />
+                    <Text
+                      style={[
+                        styles.dayModePillText,
+                        dayMode === "training" && styles.dayModePillTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {t(dayMode === "training" ? "dayModeTraining" : "dayModeRest")}
                     </Text>
-                  </View>
-                ) : null}
+                  </Pressable>
+                </View>
                 <View style={styles.breakdownRow}>
                   <Text style={styles.breakdownLabel}>{t("foodLabelShort")}</Text>
                   <Text style={styles.breakdownValue}>
@@ -1102,6 +1143,12 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: COLORS.accent,
   },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 5,
+  },
   goalBadge: {
     alignSelf: "flex-start",
     paddingHorizontal: 7,
@@ -1115,6 +1162,29 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     color: COLORS.accent,
+  },
+  dayModePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.surfaceMuted,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  dayModePillActive: {
+    backgroundColor: COLORS.infoBg,
+    borderColor: COLORS.infoBorder,
+  },
+  dayModePillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.muted,
+  },
+  dayModePillTextActive: {
+    color: COLORS.infoText,
   },
   macroSummaryRow: {
     marginTop: 10,

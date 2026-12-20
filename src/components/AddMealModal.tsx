@@ -3,8 +3,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { customFoodToStarterItem } from "../lib/customFoods";
 import type { TranslationKey } from "../lib/i18n";
 import { analyzeNutritionLabel, parseMacroInputs } from "../lib/macros";
+import { parseQuickMealText, type ParsedQuickMeal } from "../lib/quickParse";
 import {
   MEAL_CATEGORIES,
   type MacroNutrients,
@@ -46,7 +48,8 @@ export function AddMealModal({
   onOpenLibrary,
   onOpenCombos,
 }: AddMealModalProps) {
-  const { getCategoryLabel, t } = useTracker();
+  const { language, state, getCategoryLabel, t } = useTracker();
+  const [quickParseInput, setQuickParseInput] = useState("");
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
   const [category, setCategory] = useState<MealCategory>(defaultCategory);
@@ -80,7 +83,30 @@ export function AddMealModal({
       setShowMacros(false);
     }
     setErrorKey("");
+    setQuickParseInput("");
   }, [visible, defaultCategory, prefill]);
+
+  const customStarterItems = useMemo(
+    () => state.customFoods.map(customFoodToStarterItem),
+    [state.customFoods]
+  );
+
+  const quickParseMatches = useMemo(
+    () => parseQuickMealText(quickParseInput, language, customStarterItems, 3),
+    [quickParseInput, language, customStarterItems]
+  );
+
+  const handleApplyParsedMeal = (match: ParsedQuickMeal) => {
+    setName(match.name);
+    setCalories(String(match.calories));
+    setCategory(match.category);
+    setProtein(String(match.proteinG));
+    setCarbs(String(match.carbsG));
+    setFat(String(match.fatG));
+    setShowMacros(true);
+    setErrorKey("");
+    setQuickParseInput("");
+  };
 
   const handleSubmit = () => {
     const trimmedName = name.trim();
@@ -173,6 +199,52 @@ export function AddMealModal({
             {t("combosButton")}
           </Text>
         </Pressable>
+      </View>
+
+      <View style={styles.quickParseWrap}>
+        <View style={styles.quickParseInputRow}>
+          <Ionicons name="sparkles-outline" size={15} color={COLORS.accent} />
+          <TextInput
+            value={quickParseInput}
+            onChangeText={setQuickParseInput}
+            placeholder={t("quickParsePlaceholder")}
+            placeholderTextColor={COLORS.muted}
+            accessibilityLabel={t("quickParseLabel")}
+            autoCorrect={false}
+            style={styles.quickParseInput}
+          />
+          {quickParseInput.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => setQuickParseInput("")}
+            >
+              <Ionicons name="close-circle" size={16} color={COLORS.muted} />
+            </Pressable>
+          ) : null}
+        </View>
+        {quickParseMatches.length > 0 ? (
+          <View style={styles.parsedList}>
+            {quickParseMatches.map((match) => (
+              <Pressable
+                key={`${match.item.id}-${match.grams}`}
+                accessibilityRole="button"
+                onPress={() => handleApplyParsedMeal(match)}
+                style={({ pressed }) => [styles.parsedChip, pressed && styles.chipPressed]}
+              >
+                <Text style={styles.parsedChipTitle} numberOfLines={1}>
+                  {match.name} · {match.calories} {t("unitKcal")}
+                </Text>
+                <Text style={styles.parsedChipMeta} numberOfLines={1}>
+                  {t("macroSummaryLine", {
+                    protein: match.proteinG,
+                    carbs: match.carbsG,
+                    fat: match.fatG,
+                  })}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.field}>
@@ -374,6 +446,52 @@ const styles = StyleSheet.create({
   shortcutText: {
     fontSize: 12,
     fontWeight: "700",
+  },
+  quickParseWrap: {
+    gap: 5,
+  },
+  quickParseInputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    minHeight: 38,
+    paddingHorizontal: 10,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+  },
+  quickParseInput: {
+    flex: 1,
+    fontSize: 13,
+    color: COLORS.text,
+    paddingVertical: 4,
+  },
+  parsedList: {
+    gap: 4,
+  },
+  parsedChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+  },
+  parsedChipTitle: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  parsedChipMeta: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: COLORS.muted,
   },
   field: {
     gap: 4,

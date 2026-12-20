@@ -6,11 +6,13 @@ import {
   type TrackerState,
 } from "../types/tracker";
 import { sanitizeGoalMap } from "./calendar";
+import { sanitizeCustomFoods } from "./customFoods";
 import { getTodayISO, isValidISODate } from "./date";
 import { sanitizeExerciseByDate } from "./exercise";
 import { createDefaultFastingState, sanitizeFastingState } from "./fasting";
 import { DEFAULT_LANGUAGE, normalizeLanguage } from "./i18n";
 import { sanitizeOptionalMacros } from "./macros";
+import { sanitizeMeasurementsMap } from "./measurements";
 import { sanitizeSavedMeals } from "./mealTemplates";
 import { validateProfile } from "./planner";
 import { sanitizeFavoriteFoods } from "./recents";
@@ -24,6 +26,19 @@ export const DEFAULT_GOAL = 2000;
 
 const GOAL_TYPE_SET = new Set(["loseFast", "loseMild", "maintain", "gainMild", "gainFast"]);
 
+function sanitizeDayModeByDate(
+  raw: unknown
+): Record<string, "rest" | "training"> {
+  if (!raw || typeof raw !== "object") return {};
+  const clean: Record<string, "rest" | "training"> = {};
+  for (const [dateKey, mode] of Object.entries(raw)) {
+    if (isValidISODate(dateKey) && (mode === "rest" || mode === "training")) {
+      clean[dateKey] = mode;
+    }
+  }
+  return clean;
+}
+
 export function createEmptyTrackerState(clearedByUser = false): TrackerState {
   return {
     goal: DEFAULT_GOAL,
@@ -33,6 +48,9 @@ export function createEmptyTrackerState(clearedByUser = false): TrackerState {
     targetWeightKg: null,
     exerciseByDate: {},
     savedMeals: [],
+    customFoods: [],
+    measurementsByDate: {},
+    dayModeByDate: {},
     waterMlByDate: {},
     waterGoalMl: DEFAULT_WATER_GOAL_ML,
     fastingState: createDefaultFastingState(),
@@ -127,6 +145,9 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
   const targetWeightKg = sanitizeTargetWeight(parsed.targetWeightKg);
   const exerciseByDate = sanitizeExerciseByDate(parsed.exerciseByDate);
   const savedMeals = sanitizeSavedMeals(parsed.savedMeals);
+  const customFoods = sanitizeCustomFoods(parsed.customFoods);
+  const measurementsByDate = sanitizeMeasurementsMap(parsed.measurementsByDate);
+  const dayModeByDate = sanitizeDayModeByDate(parsed.dayModeByDate);
   const waterMlByDate = sanitizeWaterMap(parsed.waterMlByDate);
   const waterGoalMl = sanitizeWaterGoal(parsed.waterGoalMl);
   const fastingState = sanitizeFastingState(parsed.fastingState);
@@ -147,6 +168,9 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     targetWeightKg,
     exerciseByDate,
     savedMeals,
+    customFoods,
+    measurementsByDate,
+    dayModeByDate,
     waterMlByDate,
     waterGoalMl,
     fastingState,
