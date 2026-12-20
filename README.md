@@ -91,15 +91,18 @@ npm run android   # Launch on Android emulator / device
 ## Verification Commands
 
 ```powershell
+npm run version:check
 npm run typecheck
 npm test
 npx expo-doctor
 ```
 
-## Git Workflow
+## Git Workflow, Versioning & Releases
 
 - **`development`** — Active working branch for ongoing features and fixes. Verified changes are committed and pushed here by default.
 - **`main`** — Stable release branch, updated by merging or fast-forwarding verified commits from `development`.
 - **`web-prototype`** — Archived snapshot of the earlier vanilla HTML/CSS/JS prototype.
+- **CI (`.github/workflows/ci.yml`)** — Runs `npm run version:check`, `npm run typecheck`, and `npm test` on pushes and PRs to `development` and `main`.
+- **SemVer & Releases (`.github/workflows/release.yml`)** — Keep `package.json`, `app.json`, and `package-lock.json` in sync using `npm run version:bump <major|minor|patch|X.Y.Z>`. Pushing a `vX.Y.Z` tag on a commit merged into `main` verifies tag parity and CI checks, then automatically publishes a GitHub Release with auto-generated notes (used by the in-app update checker; `MAJOR` bumps trigger `MajorUpdateModal`).
 
 > Repository rules for AI coding agents are documented in `AGENTS.md`.

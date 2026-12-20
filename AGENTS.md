@@ -10,9 +10,18 @@
 
 ## Verification Gates Before Committing
 Run inside the repository root:
-1. `npm run typecheck` (must exit `0`)
-2. `npm test` (must pass all tests)
-3. `npx expo-doctor` whenever dependencies or Expo config change
+1. `npm run version:check` (must exit `0`)
+2. `npm run typecheck` (must exit `0`)
+3. `npm test` (must pass all tests)
+4. `npx expo-doctor` whenever dependencies or Expo config change
+
+## Versioning & Release Policy (SemVer)
+- Keep `package.json` (`version`), `app.json` (`expo.version`), `package-lock.json`, and Git release tags (`vX.Y.Z`) strictly synchronized via `npm run version:bump <major|minor|patch|X.Y.Z>`.
+  - **Patch (`0.0.X`):** bug fixes, layout tweaks, or docs with no breaking changes (silent update check).
+  - **Minor (`0.X.0`):** backwards-compatible features (silent update check).
+  - **Major (`X.0.0`):** breaking schema/UX changes (triggers `MajorUpdateModal` pop-up in clients).
+- **CI (`.github/workflows/ci.yml`):** Automatically runs `version:check`, `typecheck`, and `test` on pushes and PRs to `development` and `main`.
+- **Releases (`.github/workflows/release.yml`):** To cut a release, bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit. GitHub Actions verifies ancestry on `main`, checks tag parity, runs CI gates, and publishes the GitHub Release (powering the in-app update checker).
 
 ## Code & UI Conventions
 - Maintain bilingual parity (`en` and `zh-CN`) in `src/lib/i18n.ts` for every new user-facing string.
