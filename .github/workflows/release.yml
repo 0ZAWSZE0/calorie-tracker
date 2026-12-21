@@ -10,6 +10,15 @@ on:
         description: "Existing release tag on main (e.g., v1.0.0)"
         required: true
         type: string
+      platforms:
+        description: "Which packages to build"
+        required: false
+        default: "all"
+        type: choice
+        options:
+          - all
+          - android
+          - ios
 
 concurrency:
   group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
@@ -79,13 +88,13 @@ jobs:
   build-android:
     name: Build Android APK
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'ios'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       RELEASE_TAG: ${{ needs.verify.outputs.release_tag }}
       EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL || vars.EXPO_PUBLIC_SUPABASE_URL }}
       EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || vars.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
-      GRADLE_OPTS: -Dorg.gradle.workers.max=2
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -121,7 +130,7 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
 
       - name: Stage APK artifact
         run: |
@@ -142,6 +151,7 @@ jobs:
   build-ios:
     name: Build Unsigned iOS IPA
     needs: verify
+    if: github.event_name != 'workflow_dispatch' || inputs.platforms != 'android'
     runs-on: macos-latest
     timeout-minutes: 45
     env:
@@ -212,6 +222,7 @@ jobs:
   publish-release:
     name: Publish GitHub Release with Packages
     needs: [verify, build-android, build-ios]
+    if: ${{ !failure() && !cancelled() && needs.verify.result == 'success' && (needs.build-android.result == 'success' || needs.build-ios.result == 'success') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
