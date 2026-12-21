@@ -36,12 +36,14 @@ export interface UserSettingsRow {
   fasting_started_at: string | null;
   fasting_completed_count: number;
   language: string;
+  updated_at?: string;
 }
 
 export interface DailyGoalRow {
   user_id: string;
   entry_date: string;
   goal_kcal: number;
+  updated_at?: string;
 }
 
 export interface MealRow {
@@ -57,12 +59,14 @@ export interface MealRow {
   fiber_g: number | null;
   sodium_mg: number | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface WeightRow {
   user_id: string;
   entry_date: string;
   weight_kg: number;
+  updated_at?: string;
 }
 
 export interface ExerciseRow {
@@ -73,12 +77,14 @@ export interface ExerciseRow {
   minutes: number;
   calories_burned: number;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface WaterLogRow {
   user_id: string;
   entry_date: string;
   amount_ml: number;
+  updated_at?: string;
 }
 
 export interface FavoriteFoodRow {
@@ -93,6 +99,7 @@ export interface FavoriteFoodRow {
   fiber_g: number | null;
   sodium_mg: number | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface SavedComboRow {
@@ -100,6 +107,7 @@ export interface SavedComboRow {
   id: string;
   name: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface SavedComboItemRow {
@@ -131,6 +139,7 @@ export interface CustomFoodRow {
   servings: number | null;
   ingredients: RecipeIngredient[] | null;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface BodyMeasurementRow {
@@ -142,12 +151,14 @@ export interface BodyMeasurementRow {
   thigh_cm: number | null;
   arm_cm: number | null;
   body_fat_pct: number | null;
+  updated_at?: string;
 }
 
 export interface DayMacroModeRow {
   user_id: string;
   entry_date: string;
   mode: string;
+  updated_at?: string;
 }
 
 export interface CloudTableBundle {
@@ -351,11 +362,12 @@ export function trackerStateToRows(
   };
 }
 
-/** Converts normalized Postgres rows back into a sanitized TrackerState + language. */
+/** Converts normalized Postgres rows back into a sanitized TrackerState + language + max updated_at. */
 export function rowsToTrackerState(bundle: CloudTableBundle): {
   state: TrackerState;
   language: LanguageCode | null;
   hasCloudData: boolean;
+  lastRemoteUpdatedAt: string | null;
 } {
   const hasCloudData =
     bundle.settings !== null ||
@@ -561,10 +573,33 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     clearedByUser: !hasCloudData ? false : true,
   });
 
+  let maxMs = 0;
+  let lastRemoteUpdatedAt: string | null = null;
+  const considerTimestamp = (iso: string | undefined | null) => {
+    if (!iso) return;
+    const ms = Date.parse(iso);
+    if (Number.isFinite(ms) && ms > maxMs) {
+      maxMs = ms;
+      lastRemoteUpdatedAt = iso;
+    }
+  };
+  considerTimestamp(bundle.settings?.updated_at);
+  for (const r of bundle.dailyGoals) considerTimestamp(r.updated_at);
+  for (const r of bundle.meals) considerTimestamp(r.updated_at ?? r.created_at);
+  for (const r of bundle.weights) considerTimestamp(r.updated_at);
+  for (const r of bundle.exercises) considerTimestamp(r.updated_at ?? r.created_at);
+  for (const r of bundle.waterLogs) considerTimestamp(r.updated_at);
+  for (const r of bundle.favorites) considerTimestamp(r.updated_at ?? r.created_at);
+  for (const r of bundle.combos) considerTimestamp(r.updated_at ?? r.created_at);
+  for (const r of bundle.customFoods) considerTimestamp(r.updated_at ?? r.created_at);
+  for (const r of bundle.measurements) considerTimestamp(r.updated_at);
+  for (const r of bundle.dayMacroModes) considerTimestamp(r.updated_at);
+
   return {
     state,
     language: normalizeLanguage(bundle.settings?.language ?? null),
     hasCloudData,
+    lastRemoteUpdatedAt,
   };
 }
 
@@ -585,17 +620,17 @@ export async function fetchCloudState(client: SupabaseClient, userId: string) {
     dayModesRes,
   ] = await Promise.all([
     client.from("user_settings").select("*").eq("user_id", userId).maybeSingle(),
-    client.from("daily_goals").select("user_id,entry_date,goal_kcal").eq("user_id", userId),
+    client.from("daily_goals").select("user_id,entry_date,goal_kcal,updated_at").eq("user_id", userId),
     client.from("meals").select("*").eq("user_id", userId),
-    client.from("weights").select("user_id,entry_date,weight_kg").eq("user_id", userId),
+    client.from("weights").select("user_id,entry_date,weight_kg,updated_at").eq("user_id", userId),
     client.from("exercises").select("*").eq("user_id", userId),
-    client.from("water_logs").select("user_id,entry_date,amount_ml").eq("user_id", userId),
+    client.from("water_logs").select("user_id,entry_date,amount_ml,updated_at").eq("user_id", userId),
     client.from("favorite_foods").select("*").eq("user_id", userId),
     client.from("saved_combos").select("*").eq("user_id", userId),
     client.from("saved_combo_items").select("*").eq("user_id", userId),
     client.from("custom_foods").select("*").eq("user_id", userId),
-    client.from("body_measurements").select("user_id,entry_date,waist_cm,hip_cm,chest_cm,thigh_cm,arm_cm,body_fat_pct").eq("user_id", userId),
-    client.from("day_macro_modes").select("user_id,entry_date,mode").eq("user_id", userId),
+    client.from("body_measurements").select("user_id,entry_date,waist_cm,hip_cm,chest_cm,thigh_cm,arm_cm,body_fat_pct,updated_at").eq("user_id", userId),
+    client.from("day_macro_modes").select("user_id,entry_date,mode,updated_at").eq("user_id", userId),
   ]);
 
   const firstError =

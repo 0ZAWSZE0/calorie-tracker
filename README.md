@@ -8,7 +8,7 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 
 - **Mobile Framework:** React Native `0.88` + Expo SDK `58` + Expo Router (`src/app/`)
 - **Language:** TypeScript (`strict: true`)
-- **Persistence:** `@react-native-async-storage/async-storage` (`localStorage` on Web, native storage on iOS/Android)
+- **Persistence:** `expo-sqlite` on iOS/Android (12 normalized tables + automatic one-time migration from legacy `AsyncStorage`) with `AsyncStorage` fallback on Web (`src/lib/localStore.*.ts`)
 - **Charts & Icons:** `react-native-svg` + `@expo/vector-icons` (`Ionicons`)
 - **Localization:** `expo-localization` + English (`en`) & Simplified Chinese (`zh-CN`) dictionaries
 
@@ -65,8 +65,9 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 - [x] **Cross-Platform Mobile Frontend (React Native + Expo + TypeScript)** — Migrated from the vanilla web prototype to Expo SDK `58`, Expo Router, strict TypeScript, `AsyncStorage`, and live Web/Android debugging.
 - [x] **User Accounts & Cloud Sync (`Supabase`)** — Provisioned Postgres project (`ap-southeast-1`) with 12 normalized tables + strict owner-only RLS (`supabase/migrations/0001_create_calorie_tracker_schema.sql` & `0002_add_tier1_sync_and_fiber_sodium.sql`), `@supabase/supabase-js` client (`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`), Email/Password Auth, and safe upsert-first + stale-prune sync (`CloudSyncCard`), covering meals (w/ optional `fiber_g` & `sodium_mg`), custom foods/recipes, body measurements, and training/rest day modes.
 
+- [x] **Offline-First Local SQLite Database & Sync Engine** — Structured `expo-sqlite` storage across 12 normalized tables on iOS/Android (with one-time legacy `AsyncStorage` migration + Web fallback), `SyncProvider` debounced auto-sync (`2.5s`, launch/sign-in, resume, reconnect), `updated_at` triggers (`0003_add_sync_updated_at.sql`), and deterministic 3-way conflict-aware merge honoring edits & deletions safely (`src/lib/localStore.*.ts`, `src/lib/syncEngine.ts`, `src/context/SyncContext.tsx`).
+
 #### Not Yet Implemented
-- [ ] **Offline-First Local SQLite Database & Sync Engine** — Structured `expo-sqlite` storage with reliable offline logging and background sync.
 - [ ] **Barcode Scanning & External Food Databases** — Camera barcode lookup (Open Food Facts / USDA / localized food APIs) and AI photo/text meal estimation.
 - [ ] **Native Health & Engagement APIs** — Apple HealthKit / Google Health Connect sync, plus local meal reminders and push notifications.
 - [ ] **Subscriptions & App Store Release Pipeline** — In-app subscriptions (`RevenueCat` / Apple IAP / Google Play Billing) and Expo EAS production builds for App Store & Google Play.

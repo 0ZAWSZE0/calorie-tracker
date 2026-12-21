@@ -1,69 +1,75 @@
 import { Ionicons } from "@expo/vector-icons";
-import type { Session } from "@supabase/supabase-js";
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
+import { useSync } from "../context/SyncContext";
 import { useTracker } from "../context/TrackerContext";
 import { summarizeTrackerState } from "../lib/backup";
-import { fetchCloudState, pushCloudState } from "../lib/cloudSync";
 import { confirmAction } from "../lib/confirm";
-import {
-  isSupabaseConfigured,
-  registerSupabaseAppStateListener,
-  supabase,
-} from "../lib/supabase";
 import { AppCard } from "./AppCard";
 
-function formatClockTime(date: Date): string {
+function formatClockTime(iso: string): string {
+  const date = new Date(iso);
+  if (!Number.isFinite(date.getTime())) return iso;
   return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
 }
 
 export function CloudSyncCard() {
-  const { language, setLanguage, state, importBackupState, t } = useTracker();
-  const [session, setSession] = useState<Session | null>(null);
+  const { t } = useTracker();
+  const {
+    isConfigured,
+    storageEngine,
+    session,
+    status,
+    pendingChanges,
+    lastSyncedAt,
+    lastConflictCount,
+    lastError,
+    signIn,
+    signUp,
+    signOut,
+    syncNow,
+    forcePull,
+  } = useSync();
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [statusText, setStatusText] = useState("");
-  const [lastSyncedTime, setLastSyncedTime] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!supabase) return;
-    const client = supabase;
-    const cleanupAppState = registerSupabaseAppStateListener();
+  const isWorking = busy || status === "syncing";
+  const engineLabel =
+    storageEngine === "sqlite" ? t("cloudStorageSqlite") : t("cloudStorageWeb");
 
-    let active = true;
-    void client.auth.getSession().then(({ data }) => {
-      if (active) setSession(data.session ?? null);
-    });
+  const statusBadge =
+    status === "syncing"
+      ? { label: t("cloudStatusSyncing"), style: styles.badgeInfo, text: styles.badgeInfoText }
+      : pendingChanges
+        ? { label: t("cloudStatusPending"), style: styles.badgeWarn, text: styles.badgeWarnText }
+        : status === "synced"
+          ? { label: t("cloudStatusSynced"), style: styles.badgeOk, text: styles.badgeOkText }
+          : status === "error"
+            ? { label: t("cloudStatusError"), style: styles.badgeErr, text: styles.badgeErrText }
+            : { label: t("cloudStatusOffline"), style: styles.badgeMuted, text: styles.badgeMutedText };
 
-    const {
-      data: { subscription },
-    } = client.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-    });
-
-    return () => {
-      active = false;
-      cleanupAppState();
-      subscription.unsubscribe();
-    };
-  }, []);
-
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isConfigured) {
     return (
       <AppCard>
-        <View style={styles.titleRow}>
-          <Ionicons name="cloud-offline-outline" size={18} color={COLORS.muted} />
-          <Text style={styles.heading}>{t("cloudHeading")}</Text>
+        <View style={styles.headerRow}>
+          <View style={styles.titleRow}>
+            <Ionicons name="cloud-offline-outline" size={18} color={COLORS.muted} />
+            <Text style={styles.heading}>{t("cloudHeading")}</Text>
+          </View>
+          <View style={styles.enginePill}>
+            <Ionicons name="server-outline" size={12} color={COLORS.accent} />
+            <Text style={styles.enginePillText}>{engineLabel}</Text>
+          </View>
         </View>
         <Text style={styles.intro}>{t("cloudNotConfigured")}</Text>
       </AppCard>
     );
   }
-
-  const client = supabase;
 
   const validateCredentials = (): boolean => {
     const trimmedEmail = email.trim();
@@ -80,17 +86,9 @@ export function CloudSyncCard() {
     setErrorText("");
     setStatusText("");
     try {
-      const { error } = await client.auth.signInWithPassword({
-        email: email.trim(),
-        password,
-      });
-      if (error) {
-        setErrorText(error.message);
-      } else {
-        setPassword("");
-      }
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
+      const res = await signIn(email, password);
+      if (res.error) setErrorText(res.error);
+      else setPassword("");
     } finally {
       setBusy(false);
     }
@@ -102,20 +100,15 @@ export function CloudSyncCard() {
     setErrorText("");
     setStatusText("");
     try {
-      const { data, error } = await client.auth.signUp({
-        email: email.trim(),
-        password,
-      });
-      if (error) {
-        setErrorText(error.message);
-      } else if (!data.session) {
+      const res = await signUp(email, password);
+      if (res.error) {
+        setErrorText(res.error);
+      } else if (res.needsEmailConfirmation) {
         setStatusText(t("cloudCheckEmailStatus"));
         setPassword("");
       } else {
         setPassword("");
       }
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
@@ -126,44 +119,48 @@ export function CloudSyncCard() {
     setErrorText("");
     setStatusText("");
     try {
-      const { error } = await client.auth.signOut();
-      if (error) {
-        setErrorText(error.message);
-      } else {
-        setLastSyncedTime(null);
+      const res = await signOut();
+      if (res.error) setErrorText(res.error);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSyncNow = async () => {
+    setBusy(true);
+    setErrorText("");
+    setStatusText("");
+    try {
+      const res = await syncNow();
+      if (!res.ok) {
+        if (res.error && res.error !== "offline") setErrorText(res.error);
+        return;
+      }
+      if (res.state) {
+        const summary = summarizeTrackerState(res.state);
+        setStatusText(
+          res.conflictCount > 0
+            ? t("cloudSyncedConflicts", {
+                meals: summary.mealCount,
+                weights: summary.weightCount,
+                conflicts: res.conflictCount,
+              })
+            : t("cloudPushedStatus", {
+                meals: summary.mealCount,
+                weights: summary.weightCount,
+              })
+        );
       }
     } finally {
       setBusy(false);
     }
   };
 
-  const handlePush = async () => {
-    const userId = session?.user?.id;
-    if (!userId) return;
-    setBusy(true);
-    setErrorText("");
-    setStatusText("");
-    try {
-      await pushCloudState(client, userId, state, language);
-      const summary = summarizeTrackerState(state);
-      setLastSyncedTime(formatClockTime(new Date()));
-      setStatusText(
-        t("cloudPushedStatus", { meals: summary.mealCount, weights: summary.weightCount })
-      );
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handlePull = async () => {
-    const userId = session?.user?.id;
-    if (!userId) return;
+  const handleForcePull = async () => {
     const confirmed = await confirmAction(
       t("confirmCloudPullTitle"),
       t("confirmCloudPullBody"),
-      t("cloudPullButton"),
+      t("cloudForcePullButton"),
       t("cancelButton")
     );
     if (!confirmed) return;
@@ -172,26 +169,27 @@ export function CloudSyncCard() {
     setErrorText("");
     setStatusText("");
     try {
-      const result = await fetchCloudState(client, userId);
-      if (!result.hasCloudData) {
+      const res = await forcePull();
+      if (!res.ok) {
+        if (res.error && res.error !== "offline") setErrorText(res.error);
+        return;
+      }
+      if (res.emptyRemote) {
         setStatusText(t("cloudEmptyRemoteStatus"));
         return;
       }
-      importBackupState(result.state);
-      if (result.language) {
-        setLanguage(result.language);
+      if (res.state) {
+        const summary = summarizeTrackerState(res.state);
+        setStatusText(
+          t("cloudPulledStatus", { meals: summary.mealCount, weights: summary.weightCount })
+        );
       }
-      const summary = summarizeTrackerState(result.state);
-      setLastSyncedTime(formatClockTime(new Date()));
-      setStatusText(
-        t("cloudPulledStatus", { meals: summary.mealCount, weights: summary.weightCount })
-      );
-    } catch (err) {
-      setErrorText(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
     }
   };
+
+  const shownError = errorText || lastError || "";
 
   return (
     <AppCard>
@@ -204,12 +202,26 @@ export function CloudSyncCard() {
           />
           <Text style={styles.heading}>{t("cloudHeading")}</Text>
         </View>
-        {lastSyncedTime ? (
-          <Text style={styles.syncMeta}>{t("cloudLastSynced", { time: lastSyncedTime })}</Text>
-        ) : null}
+        <View style={styles.pillsRow}>
+          <View style={styles.enginePill}>
+            <Ionicons name="server-outline" size={11} color={COLORS.accent} />
+            <Text style={styles.enginePillText}>{engineLabel}</Text>
+          </View>
+          <View style={[styles.statusPill, statusBadge.style]}>
+            <Text style={[styles.statusPillText, statusBadge.text]}>{statusBadge.label}</Text>
+          </View>
+        </View>
       </View>
 
       <Text style={styles.intro}>{t("cloudSubtitle")}</Text>
+      <Text style={styles.autoNote}>{t("cloudAutoSyncNote")}</Text>
+
+      {lastSyncedAt ? (
+        <Text style={styles.syncMeta}>
+          {t("cloudLastSynced", { time: formatClockTime(lastSyncedAt) })}
+          {lastConflictCount > 0 ? ` · ${lastConflictCount} merged` : ""}
+        </Text>
+      ) : null}
 
       {!session ? (
         <View style={styles.formStack}>
@@ -248,30 +260,30 @@ export function CloudSyncCard() {
           <View style={styles.btnRow}>
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
+              disabled={isWorking}
               onPress={() => void handleSignIn()}
               style={({ pressed }) => [
                 styles.btn,
                 styles.primaryBtn,
                 styles.flex1,
-                busy && styles.btnDisabled,
-                pressed && !busy && styles.primaryPressed,
+                isWorking && styles.btnDisabled,
+                pressed && !isWorking && styles.primaryPressed,
               ]}
             >
               <Text style={styles.primaryText}>
-                {busy ? t("cloudWorkingButton") : t("cloudSignInButton")}
+                {isWorking ? t("cloudWorkingButton") : t("cloudSignInButton")}
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
+              disabled={isWorking}
               onPress={() => void handleSignUp()}
               style={({ pressed }) => [
                 styles.btn,
                 styles.secondaryBtn,
                 styles.flex1,
-                busy && styles.btnDisabled,
-                pressed && !busy && styles.secondaryPressed,
+                isWorking && styles.btnDisabled,
+                pressed && !isWorking && styles.secondaryPressed,
               ]}
             >
               <Text style={styles.secondaryText}>{t("cloudSignUpButton")}</Text>
@@ -286,44 +298,44 @@ export function CloudSyncCard() {
           <View style={styles.btnRow}>
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void handlePush()}
+              disabled={isWorking}
+              onPress={() => void handleSyncNow()}
               style={({ pressed }) => [
                 styles.btn,
                 styles.primaryBtn,
                 styles.flex1,
-                busy && styles.btnDisabled,
-                pressed && !busy && styles.primaryPressed,
+                isWorking && styles.btnDisabled,
+                pressed && !isWorking && styles.primaryPressed,
               ]}
             >
               <Text style={styles.primaryText}>
-                {busy ? t("cloudWorkingButton") : t("cloudPushButton")}
+                {isWorking ? t("cloudWorkingButton") : t("cloudSyncNowButton")}
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              disabled={busy}
-              onPress={() => void handlePull()}
+              disabled={isWorking}
+              onPress={() => void handleForcePull()}
               style={({ pressed }) => [
                 styles.btn,
                 styles.secondaryBtn,
                 styles.flex1,
-                busy && styles.btnDisabled,
-                pressed && !busy && styles.secondaryPressed,
+                isWorking && styles.btnDisabled,
+                pressed && !isWorking && styles.secondaryPressed,
               ]}
             >
-              <Text style={styles.secondaryText}>{t("cloudPullButton")}</Text>
+              <Text style={styles.secondaryText}>{t("cloudForcePullButton")}</Text>
             </Pressable>
           </View>
           <Pressable
             accessibilityRole="button"
-            disabled={busy}
+            disabled={isWorking}
             onPress={() => void handleSignOut()}
             style={({ pressed }) => [
               styles.btn,
               styles.signOutBtn,
-              busy && styles.btnDisabled,
-              pressed && !busy && styles.signOutPressed,
+              isWorking && styles.btnDisabled,
+              pressed && !isWorking && styles.signOutPressed,
             ]}
           >
             <Text style={styles.signOutText}>{t("cloudSignOutButton")}</Text>
@@ -331,7 +343,7 @@ export function CloudSyncCard() {
         </View>
       )}
 
-      {errorText ? <Text style={styles.errorText}>{errorText}</Text> : null}
+      {shownError ? <Text style={styles.errorText}>{shownError}</Text> : null}
       {statusText ? (
         <View style={styles.statusBanner}>
           <Text style={styles.statusText}>{statusText}</Text>
@@ -347,7 +359,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     flexWrap: "wrap",
-    gap: 8,
+    gap: 6,
     marginBottom: 6,
   },
   titleRow: {
@@ -355,20 +367,69 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
   },
+  pillsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 5,
+  },
+  enginePill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+  },
+  enginePillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  statusPill: {
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+  },
+  statusPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  badgeOk: { backgroundColor: COLORS.accentSoft, borderColor: COLORS.accentBorder },
+  badgeOkText: { color: COLORS.accent },
+  badgeInfo: { backgroundColor: COLORS.infoBg, borderColor: COLORS.infoBorder },
+  badgeInfoText: { color: COLORS.infoText },
+  badgeWarn: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
+  badgeWarnText: { color: "#B45309" },
+  badgeErr: { backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder },
+  badgeErrText: { color: COLORS.danger },
+  badgeMuted: { backgroundColor: COLORS.surfaceMuted, borderColor: COLORS.border },
+  badgeMutedText: { color: COLORS.muted },
   heading: {
     fontSize: 16,
     fontWeight: "700",
     color: COLORS.text,
   },
+  intro: {
+    fontSize: 13,
+    color: COLORS.muted,
+    marginBottom: 4,
+  },
+  autoNote: {
+    fontSize: 11,
+    color: COLORS.muted,
+    marginBottom: 8,
+    lineHeight: 15,
+  },
   syncMeta: {
     fontSize: 11,
     fontWeight: "600",
     color: COLORS.accent,
-  },
-  intro: {
-    fontSize: 13,
-    color: COLORS.muted,
-    marginBottom: 10,
+    marginBottom: 8,
   },
   formStack: {
     gap: 8,

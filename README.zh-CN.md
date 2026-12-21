@@ -8,7 +8,7 @@
 
 - **跨平台框架：** React Native `0.88` + Expo SDK `58` + Expo Router（`src/app/`）
 - **开发语言：** TypeScript（`strict: true`）
-- **本地持久化：** `@react-native-async-storage/async-storage`（Web 端为 `localStorage`，iOS / Android 端为原生存储）
+- **本地持久化：** iOS / Android 端采用 `expo-sqlite`（12 张规范化表 + 从旧版 `AsyncStorage` 自动一次性迁移），Web 端平滑回退至 `AsyncStorage`（`src/lib/localStore.*.ts`）
 - **图表与图标：** `react-native-svg` + `@expo/vector-icons`（`Ionicons`）
 - **国际化：** `expo-localization` + 英文（`en`）与简体中文（`zh-CN`）双语词典
 
@@ -65,8 +65,9 @@
 - [x] **跨平台移动端前端（React Native + Expo + TypeScript）** — 已从早期原生 Web 原型迁移至 Expo SDK `58`、Expo Router、严格 TypeScript、`AsyncStorage` 及 Web / Android 实时调试。
 - [x] **用户账号与云端同步（`Supabase`）** — 已部署 Postgres 项目（`ap-southeast-1`），包含 12 张规范化数据表与严格 owner-only RLS 策略（`supabase/migrations/0001_create_calorie_tracker_schema.sql` 与 `0002_add_tier1_sync_and_fiber_sodium.sql`），集成 `@supabase/supabase-js`（`EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`）、邮箱密码认证与安全的先 upsert 后清理同步（`CloudSyncCard`），覆盖饮食（含 `fiber_g` / `sodium_mg`）、自定义食物/食谱、身体围度及训练/休息日模式。
 
+- [x] **离线优先本地 SQLite 与自动同步引擎** — 在 iOS / Android 端落地 12 张规范化 `expo-sqlite` 表（含一次性旧版 `AsyncStorage` 迁移及 Web 回退），接入 `SyncProvider` 自动同步（编辑防抖 `2.5s`、登录/启动、回前台与联网恢复）、`updated_at` 触发器（`0003_add_sync_updated_at.sql`）以及支持增删改保护的确定性三方冲突合并引擎（`src/lib/localStore.*.ts`、`src/lib/syncEngine.ts`、`src/context/SyncContext.tsx`）。
+
 #### 暂未实现
-- [ ] **离线优先本地 SQLite 与自动同步引擎** — 引入 `expo-sqlite` 实现结构化存储、可靠离线记录与后台冲突感知同步。
 - [ ] **条码扫描与外部食物库 / AI 识别** — 相机扫码查询（Open Food Facts / USDA / 本地化食品 API）及 AI 拍照/语音/自然语言估算。
 - [ ] **原生健康接口与消息提醒** — 接入 Apple HealthKit / Google Health Connect，以及本地用餐提醒与推送通知。
 - [ ] **订阅付费与商店发布流水线** — 内购订阅（`RevenueCat` / Apple IAP / Google Play Billing）与 Expo EAS 生产构建及 App Store / Google Play 上架。

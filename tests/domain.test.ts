@@ -85,6 +85,17 @@ import {
 import { calculateCaloriePlan } from "../src/lib/planner";
 import { parseQuickMealText } from "../src/lib/quickParse";
 import {
+  createDefaultSyncMeta,
+  sanitizeSyncMeta,
+  SQLITE_SCHEMA_SQL,
+} from "../src/lib/localStore";
+import {
+  markSyncDirty,
+  markSyncSucceeded,
+  mergeTrackerStates,
+  shouldAutoPullOnResume,
+} from "../src/lib/syncEngine";
+import {
   buildQuickFoodSuggestions,
   isFavoriteMatch,
   sanitizeFavoriteFoods,
@@ -1094,4 +1105,98 @@ test("optional fiber and sodium validate, sum, and export to CSV cleanly", () =>
   );
   assert.ok(csv.startsWith("date,category,name,calories_kcal,protein_g,carbs_g,fat_g,daily_goal_kcal,created_at,fiber_g,sodium_mg"));
   assert.ok(csv.endsWith(",6.2,120"));
+});
+
+test("SQLite schema covers all 12 tables and syncEngine merges 3-way conflicts cleanly", () => {
+  for (const tbl of [
+    "kv_meta",
+    "daily_goals",
+    "meals",
+    "weights",
+    "exercises",
+    "water_logs",
+    "favorite_foods",
+    "saved_combos",
+    "saved_combo_items",
+    "custom_foods",
+    "body_measurements",
+    "day_macro_modes",
+  ]) {
+    assert.ok(SQLITE_SCHEMA_SQL.includes(`create table if not exists ${tbl}`), `Missing table ${tbl}`);
+  }
+
+  const base = buildSampleDataset("2026-12-20", "en");
+  const local = structuredClone(base);
+  const remote = structuredClone(base);
+
+  // Non-conflicting additions on both devices
+  local.entriesByDate["2026-12-20"].push({
+    id: "local-new",
+    name: "Local Apple",
+    calories: 95,
+    category: "Snack",
+    createdAt: "2026-12-20T10:00:00.000Z",
+  });
+  remote.entriesByDate["2026-12-20"].push({
+    id: "remote-new",
+    name: "Remote Tea",
+    calories: 40,
+    category: "Snack",
+    createdAt: "2026-12-20T10:05:00.000Z",
+  });
+
+  // Honor remote deletion (unchanged locally) & local deletion (unchanged remotely)
+  delete remote.waterMlByDate["2026-12-19"];
+  delete local.weightsByDate["2026-12-18"];
+
+  // Concurrent conflict on goal & weight (remote newer wins)
+  local.goal = 1900;
+  remote.goal = 2150;
+  local.weightsByDate["2026-12-20"] = 68.1;
+  remote.weightsByDate["2026-12-20"] = 67.9;
+
+  // Edit vs delete conflict on meal (local edited offline, remote deleted -> keep local edit)
+  const targetMeal = local.entriesByDate["2026-12-20"][0];
+  targetMeal.calories = 399;
+  remote.entriesByDate["2026-12-20"] = remote.entriesByDate["2026-12-20"].filter(
+    (m) => m.id !== targetMeal.id
+  );
+
+  const remoteNewer = mergeTrackerStates({
+    base,
+    local,
+    remote,
+    localLanguage: "en",
+    remoteLanguage: "en",
+    lastLocalEditAt: "2026-12-20T10:00:00.000Z",
+    lastRemoteUpdatedAt: "2026-12-20T10:10:00.000Z",
+    localDirty: true,
+  });
+
+  assert.equal(remoteNewer.merged.goal, 2150);
+  assert.equal(remoteNewer.merged.weightsByDate["2026-12-20"], 67.9);
+  assert.equal(remoteNewer.merged.waterMlByDate["2026-12-19"], undefined);
+  assert.equal(remoteNewer.merged.weightsByDate["2026-12-18"], undefined);
+  assert.ok(remoteNewer.merged.entriesByDate["2026-12-20"].some((m) => m.id === "local-new"));
+  assert.ok(remoteNewer.merged.entriesByDate["2026-12-20"].some((m) => m.id === "remote-new"));
+  assert.equal(
+    remoteNewer.merged.entriesByDate["2026-12-20"].find((m) => m.id === targetMeal.id)?.calories,
+    399
+  );
+  assert.equal(remoteNewer.conflictCount, 3);
+  assert.equal(remoteNewer.shouldPush, true);
+  assert.equal(remoteNewer.shouldApplyLocal, true);
+
+  // SyncMeta helpers
+  const cleanMeta = sanitizeSyncMeta({ localRevision: 2, dirty: true });
+  assert.equal(cleanMeta.localRevision, 2);
+  const dirtyMeta = markSyncDirty(createDefaultSyncMeta(), "2026-12-20T12:00:00.000Z");
+  assert.equal(dirtyMeta.localRevision, 1);
+  assert.equal(dirtyMeta.dirty, true);
+  const syncedMeta = markSyncSucceeded(dirtyMeta, 1, remoteNewer.merged, "2026-12-20T12:01:00.000Z");
+  assert.equal(syncedMeta.dirty, false);
+  assert.ok(syncedMeta.baseSnapshotJson);
+  assert.equal(shouldAutoPullOnResume(null, 1000), true);
+  assert.equal(shouldAutoPullOnResume("2026-12-20T12:00:00.000Z", Date.parse("2026-12-20T12:00:30.000Z")), false);
+  assert.equal(shouldAutoPullOnResume("2026-12-20T12:00:00.000Z", Date.parse("2026-12-20T12:02:00.000Z")), true);
 });

@@ -1,4 +1,3 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
 import {
   MEAL_CATEGORIES,
   type LanguageCode,
@@ -10,7 +9,14 @@ import { sanitizeCustomFoods } from "./customFoods";
 import { getTodayISO, isValidISODate } from "./date";
 import { sanitizeExerciseByDate } from "./exercise";
 import { createDefaultFastingState, sanitizeFastingState } from "./fasting";
-import { DEFAULT_LANGUAGE, normalizeLanguage } from "./i18n";
+import {
+  LEGACY_LANG_STORAGE_KEY,
+  LEGACY_STORAGE_KEY,
+  localStore,
+  STORAGE_ENGINE,
+  type StorageEngine,
+  type SyncMeta,
+} from "./localStore";
 import { sanitizeOptionalMacros } from "./macros";
 import { sanitizeMeasurementsMap } from "./measurements";
 import { sanitizeSavedMeals } from "./mealTemplates";
@@ -20,9 +26,10 @@ import { buildSampleDataset } from "./sampleData";
 import { DEFAULT_WATER_GOAL_ML, sanitizeWaterGoal, sanitizeWaterMap } from "./water";
 import { sanitizeTargetWeight, sanitizeWeightsMap } from "./weight";
 
-export const STORAGE_KEY = "calorieTrackerData.v1";
-export const LANG_STORAGE_KEY = "calorieTrackerLanguage.v1";
+export const STORAGE_KEY = LEGACY_STORAGE_KEY;
+export const LANG_STORAGE_KEY = LEGACY_LANG_STORAGE_KEY;
 export const DEFAULT_GOAL = 2000;
+export { STORAGE_ENGINE, type StorageEngine, type SyncMeta };
 
 const GOAL_TYPE_SET = new Set(["loseFast", "loseMild", "maintain", "gainMild", "gainFast"]);
 
@@ -109,28 +116,23 @@ function sanitizeEntriesByDate(rawEntries: unknown): Record<string, MealEntry[]>
 }
 
 export async function loadLanguagePreference(): Promise<LanguageCode | null> {
-  try {
-    const saved = await AsyncStorage.getItem(LANG_STORAGE_KEY);
-    return normalizeLanguage(saved);
-  } catch {
-    return null;
-  }
+  return localStore.readLanguage();
 }
 
 export async function saveLanguagePreference(langCode: LanguageCode): Promise<void> {
-  try {
-    await AsyncStorage.setItem(LANG_STORAGE_KEY, langCode ?? DEFAULT_LANGUAGE);
-  } catch {
-    // Ignore storage errors so language switching continues in memory.
-  }
+  await localStore.writeLanguage(langCode);
 }
 
 export async function saveTrackerState(nextState: TrackerState): Promise<void> {
-  try {
-    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(nextState));
-  } catch {
-    // Ignore storage quota or transient errors so UI stays responsive.
-  }
+  await localStore.writeState(nextState);
+}
+
+export async function loadSyncMeta(): Promise<SyncMeta> {
+  return localStore.readSyncMeta();
+}
+
+export async function saveSyncMeta(meta: SyncMeta): Promise<void> {
+  await localStore.writeSyncMeta(meta);
 }
 
 export function sanitizeTrackerState(rawInput: unknown): TrackerState {
@@ -184,14 +186,14 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
 
 export async function loadTrackerState(initialLang: LanguageCode): Promise<TrackerState> {
   try {
-    const raw = await AsyncStorage.getItem(STORAGE_KEY);
+    const raw = await localStore.readRawState();
     if (!raw) {
       const seeded = buildSampleDataset(getTodayISO(), initialLang);
       await saveTrackerState(seeded);
       return seeded;
     }
 
-    const sanitized = sanitizeTrackerState(JSON.parse(raw));
+    const sanitized = sanitizeTrackerState(raw);
     if (
       !sanitized.clearedByUser &&
       Object.keys(sanitized.entriesByDate).length === 0 &&

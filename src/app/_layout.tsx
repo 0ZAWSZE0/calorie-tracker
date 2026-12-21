@@ -5,6 +5,7 @@ import React, { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { MajorUpdateModal } from "../components/MajorUpdateModal";
 import { COLORS } from "../constants/theme";
+import { SyncProvider } from "../context/SyncContext";
 import { TrackerProvider, useTracker } from "../context/TrackerContext";
 import { UpdateProvider } from "../context/UpdateContext";
 
@@ -42,7 +43,9 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <TrackerProvider>
-        <RootNavigator />
+        <SyncProvider>
+          <RootNavigator />
+        </SyncProvider>
       </TrackerProvider>
     </SafeAreaProvider>
   );

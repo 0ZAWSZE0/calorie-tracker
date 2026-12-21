@@ -98,6 +98,9 @@ interface TrackerContextValue {
   deleteMeasurement: (date: string) => void;
   loadSampleData: () => void;
   importBackupState: (nextState: TrackerState) => void;
+  applySyncedState: (nextState: TrackerState, nextLang?: LanguageCode | null) => void;
+  dataRevision: number;
+  lastLocalEditAt: string | null;
   clearAllData: () => void;
 }
 
@@ -147,6 +150,8 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [language, setLanguageState] = useState<LanguageCode>(DEFAULT_LANGUAGE);
   const [state, setState] = useState<TrackerState>(() => createEmptyTrackerState(false));
   const [selectedDate, setSelectedDateState] = useState<string>(() => getTodayISO());
+  const [dataRevision, setDataRevision] = useState(0);
+  const [lastLocalEditAt, setLastLocalEditAt] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -173,11 +178,15 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       void saveTrackerState(next);
       return next;
     });
+    setDataRevision((prev) => prev + 1);
+    setLastLocalEditAt(new Date().toISOString());
   }, []);
 
   const setLanguage = useCallback((nextLang: LanguageCode) => {
     setLanguageState(nextLang);
     void saveLanguagePreference(nextLang);
+    setDataRevision((prev) => prev + 1);
+    setLastLocalEditAt(new Date().toISOString());
   }, []);
 
   const setSelectedDate = useCallback((dateStr: string) => {
@@ -664,7 +673,21 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const replaceTrackerState = useCallback((nextState: TrackerState) => {
     setState(nextState);
     void saveTrackerState(nextState);
+    setDataRevision((prev) => prev + 1);
+    setLastLocalEditAt(new Date().toISOString());
   }, []);
+
+  const applySyncedState = useCallback(
+    (nextState: TrackerState, nextLang?: LanguageCode | null) => {
+      setState(nextState);
+      void saveTrackerState(nextState);
+      if (nextLang) {
+        setLanguageState(nextLang);
+        void saveLanguagePreference(nextLang);
+      }
+    },
+    []
+  );
 
   const loadSampleData = useCallback(() => {
     replaceTrackerState(buildSampleDataset(getTodayISO(), language));
@@ -723,6 +746,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       deleteMeasurement,
       loadSampleData,
       importBackupState,
+      applySyncedState,
+      dataRevision,
+      lastLocalEditAt,
       clearAllData,
     }),
     [
@@ -766,6 +792,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       deleteMeasurement,
       loadSampleData,
       importBackupState,
+      applySyncedState,
+      dataRevision,
+      lastLocalEditAt,
       clearAllData,
     ]
   );
