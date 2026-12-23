@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
 import { estimateAdaptiveTdee } from "../src/lib/adaptiveTdee";
 import {
@@ -86,9 +88,11 @@ import { calculateCaloriePlan } from "../src/lib/planner";
 import { parseQuickMealText } from "../src/lib/quickParse";
 import {
   createDefaultSyncMeta,
+  localStore,
   sanitizeSyncMeta,
   SQLITE_SCHEMA_SQL,
 } from "../src/lib/localStore";
+import { loadTrackerState } from "../src/lib/storage";
 import {
   markSyncDirty,
   markSyncSucceeded,
@@ -1199,4 +1203,52 @@ test("SQLite schema covers all 12 tables and syncEngine merges 3-way conflicts c
   assert.equal(shouldAutoPullOnResume(null, 1000), true);
   assert.equal(shouldAutoPullOnResume("2026-12-20T12:00:00.000Z", Date.parse("2026-12-20T12:00:30.000Z")), false);
   assert.equal(shouldAutoPullOnResume("2026-12-20T12:00:00.000Z", Date.parse("2026-12-20T12:02:00.000Z")), true);
+});
+
+test("production startup never seeds sample data and strips legacy sample records", async () => {
+  const origRead = localStore.readRawState;
+  const origWrite = localStore.writeState;
+  let savedState: unknown = null;
+
+  try {
+    // Empty storage without devSampleLoader -> clean empty state
+    localStore.readRawState = async () => null;
+    localStore.writeState = async (s) => {
+      savedState = s;
+    };
+    const emptyProd = await loadTrackerState("en");
+    assert.equal(emptyProd.isSampleData, false);
+    assert.equal(Object.keys(emptyProd.entriesByDate).length, 0);
+    assert.equal(Object.keys(emptyProd.weightsByDate).length, 0);
+    assert.equal(emptyProd.profile, null);
+    assert.equal(savedState, null);
+
+    // Existing legacy sample data without devSampleLoader -> automatically cleared
+    localStore.readRawState = async () => buildSampleDataset("2026-12-20", "en");
+    const strippedProd = await loadTrackerState("en");
+    assert.equal(strippedProd.isSampleData, false);
+    assert.equal(Object.keys(strippedProd.entriesByDate).length, 0);
+    assert.ok(savedState !== null);
+
+    // Real user data (isSampleData: false) -> preserved completely
+    const realData = buildSampleDataset("2026-12-20", "en");
+    realData.isSampleData = false;
+    localStore.readRawState = async () => realData;
+    const preserved = await loadTrackerState("en");
+    assert.equal(preserved.isSampleData, false);
+    assert.ok(Object.keys(preserved.entriesByDate).length > 0);
+  } finally {
+    localStore.readRawState = origRead;
+    localStore.writeState = origWrite;
+  }
+
+  // Ensure app files never statically import sampleData at top level
+  for (const rel of ["src/lib/storage.ts", "src/context/TrackerContext.tsx"]) {
+    const content = fs.readFileSync(path.resolve(process.cwd(), rel), "utf8");
+    assert.equal(
+      /^\s*import\s+.*sampleData/m.test(content),
+      false,
+      `${rel} must not statically import sampleData`
+    );
+  }
 });

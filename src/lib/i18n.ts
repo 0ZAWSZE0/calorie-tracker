@@ -245,6 +245,9 @@ const EN_TRANSLATIONS = {
   calendarOpenDayButton: "Open in Today",
   sampleBannerText: "Showing 21-day sample data",
   clearSampleButton: "Clear Sample",
+  resetDataHeading: "Data Management",
+  resetDataDescription:
+    "Clear all locally stored meals, weights, body measurements, favorites, and profile settings.",
   demoDataHeading: "Demo & Data Management",
   demoDataDescription:
     "Load 21 days of realistic sample meals, weights, and goals to explore the charts and calendar, or clear everything to start fresh.",
@@ -754,6 +757,8 @@ const ZH_CN_TRANSLATIONS: Record<TranslationKey, string> = {
   calendarOpenDayButton: "在“今日”中查看/编辑",
   sampleBannerText: "当前正在展示 21 天示例测试数据",
   clearSampleButton: "清空示例",
+  resetDataHeading: "数据管理",
+  resetDataDescription: "清空本地存储的所有饮食记录、体重、围度、收藏与身体档案。",
   demoDataHeading: "示例数据与数据管理",
   demoDataDescription:
     "载入 21 天示例饮食、体重与目标数据以便体验图表与日历，或清空所有数据从头开始。",

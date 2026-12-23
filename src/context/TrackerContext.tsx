@@ -14,7 +14,6 @@ import { buildComboFromEntries, cloneComboToMealEntries } from "../lib/mealTempl
 import { calculateCaloriePlan, type CaloriePlanResult } from "../lib/planner";
 import { calculateFastingProgress } from "../lib/fasting";
 import { isFavoriteMatch, toggleFavoriteFoodList } from "../lib/recents";
-import { buildSampleDataset } from "../lib/sampleData";
 import {
   createEmptyTrackerState,
   loadLanguagePreference,
@@ -159,7 +158,14 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       const savedLang = await loadLanguagePreference();
       const deviceTags = getLocales().map((item) => item.languageTag);
       const initialLang = detectInitialLanguage(savedLang, deviceTags);
-      const loadedState = await loadTrackerState(initialLang);
+      const devSampleLoader = __DEV__
+        ? (todayISO: string, lang: LanguageCode) => {
+            // eslint-disable-next-line @typescript-eslint/no-require-imports
+            const mod = require("../lib/sampleData") as typeof import("../lib/sampleData");
+            return mod.buildSampleDataset(todayISO, lang);
+          }
+        : undefined;
+      const loadedState = await loadTrackerState(initialLang, devSampleLoader);
 
       if (!active) return;
       setLanguageState(initialLang);
@@ -690,7 +696,11 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loadSampleData = useCallback(() => {
-    replaceTrackerState(buildSampleDataset(getTodayISO(), language));
+    if (__DEV__) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const mod = require("../lib/sampleData") as typeof import("../lib/sampleData");
+      replaceTrackerState(mod.buildSampleDataset(getTodayISO(), language));
+    }
   }, [language, replaceTrackerState]);
 
   const importBackupState = useCallback(

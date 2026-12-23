@@ -24,6 +24,7 @@ Run inside the repository root:
 - **Releases (`.github/workflows/release.yml`):** To cut a release, bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit (or trigger `workflow_dispatch` with an existing `main` tag). After `verify` passes, GitHub Actions builds `calorie-tracker-vX.Y.Z-android.apk` (`ubuntu-latest`) and `calorie-tracker-vX.Y.Z-ios-unsigned.ipa` (`macos-latest`, unsigned for re-signing), then creates or updates the GitHub Release with both assets attached. Optional `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` GitHub Secrets/Variables are passed through when set.
 
 ## Code & UI Conventions
+- **Zero Test/Demo Data in Production:** Never auto-seed, bundle, or expose sample/test data in production builds (`!__DEV__`). Keep `src/lib/sampleData.ts` loaded strictly via guarded `if (__DEV__) { require(...) }` (never static top-level imports in app code) and unit tests.
 - Maintain bilingual parity (`en` and `zh-CN`) in `src/lib/i18n.ts` for every new user-facing string.
 - Never nest `<Pressable accessibilityRole="button">` inside another button-role `<Pressable>` (prevents React 19 Web DOM errors).
 - Keep the Expo app layout compact using progressive disclosure (`SheetModal` bottom sheets and segmented sub-tabs) and cap date selection at today.

@@ -628,20 +628,26 @@ export default function PlanScreen() {
             <UpdateCheckCard />
 
             <AppCard style={styles.compactCard}>
-              <Text style={styles.heading}>{t("demoDataHeading")}</Text>
-              <Text style={styles.intro}>{t("demoDataDescription")}</Text>
+              <Text style={styles.heading}>
+                {__DEV__ ? t("demoDataHeading") : t("resetDataHeading")}
+              </Text>
+              <Text style={styles.intro}>
+                {__DEV__ ? t("demoDataDescription") : t("resetDataDescription")}
+              </Text>
               <View style={styles.demoRow}>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={() => void handleLoadSample()}
-                  style={({ pressed }) => [
-                    styles.secondaryBtn,
-                    styles.flex1,
-                    pressed && styles.secondaryPressed,
-                  ]}
-                >
-                  <Text style={styles.secondaryText}>{t("loadSampleButton")}</Text>
-                </Pressable>
+                {__DEV__ ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => void handleLoadSample()}
+                    style={({ pressed }) => [
+                      styles.secondaryBtn,
+                      styles.flex1,
+                      pressed && styles.secondaryPressed,
+                    ]}
+                  >
+                    <Text style={styles.secondaryText}>{t("loadSampleButton")}</Text>
+                  </Pressable>
+                ) : null}
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => void handleClearAll()}

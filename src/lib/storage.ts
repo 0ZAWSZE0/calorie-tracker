@@ -22,7 +22,6 @@ import { sanitizeMeasurementsMap } from "./measurements";
 import { sanitizeSavedMeals } from "./mealTemplates";
 import { validateProfile } from "./planner";
 import { sanitizeFavoriteFoods } from "./recents";
-import { buildSampleDataset } from "./sampleData";
 import { DEFAULT_WATER_GOAL_ML, sanitizeWaterGoal, sanitizeWaterMap } from "./water";
 import { sanitizeTargetWeight, sanitizeWeightsMap } from "./weight";
 
@@ -184,23 +183,37 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
   };
 }
 
-export async function loadTrackerState(initialLang: LanguageCode): Promise<TrackerState> {
+export async function loadTrackerState(
+  initialLang: LanguageCode,
+  devSampleLoader?: (todayISO: string, lang: LanguageCode) => TrackerState
+): Promise<TrackerState> {
   try {
     const raw = await localStore.readRawState();
     if (!raw) {
-      const seeded = buildSampleDataset(getTodayISO(), initialLang);
-      await saveTrackerState(seeded);
-      return seeded;
+      if (devSampleLoader) {
+        const seeded = devSampleLoader(getTodayISO(), initialLang);
+        await saveTrackerState(seeded);
+        return seeded;
+      }
+      return createEmptyTrackerState(false);
     }
 
     const sanitized = sanitizeTrackerState(raw);
+    // Strip any previously auto-seeded sample data when running outside dev/testing.
+    if (!devSampleLoader && sanitized.isSampleData) {
+      const cleanEmpty = createEmptyTrackerState(false);
+      await saveTrackerState(cleanEmpty);
+      return cleanEmpty;
+    }
+
     if (
+      devSampleLoader &&
       !sanitized.clearedByUser &&
       Object.keys(sanitized.entriesByDate).length === 0 &&
       Object.keys(sanitized.weightsByDate).length === 0 &&
       !sanitized.profile
     ) {
-      const seeded = buildSampleDataset(getTodayISO(), initialLang);
+      const seeded = devSampleLoader(getTodayISO(), initialLang);
       await saveTrackerState(seeded);
       return seeded;
     }

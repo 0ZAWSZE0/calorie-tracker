@@ -373,7 +373,7 @@ export default function TodayScreen() {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.inner}>
-          {state.isSampleData ? (
+          {__DEV__ && state.isSampleData ? (
             <View style={styles.sampleBanner}>
               <Text style={styles.sampleBannerText} numberOfLines={1}>
                 {t("sampleBannerText")}
