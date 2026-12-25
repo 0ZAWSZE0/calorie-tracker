@@ -43,7 +43,9 @@
     "version:check": "node scripts/version.mjs check",
     "version:bump": "node scripts/version.mjs bump",
     "release:notes": "node scripts/release-notes.mjs extract",
-    "release:notes:check": "node scripts/release-notes.mjs check"
+    "release:notes:check": "node scripts/release-notes.mjs check",
+    "screenshots": "node scripts/screenshots.mjs generate",
+    "screenshots:check": "node scripts/screenshots.mjs check"
   },
   "private": true
 }

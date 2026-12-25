@@ -1,0 +1,72 @@
+name: Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_changes:
+        description: "Commit regenerated screenshots and manifest back to the branch"
+        required: false
+        default: true
+        type: boolean
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  capture:
+    name: Capture & Verify README Screenshots
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Ensure Chromium is available
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1 && ! command -v chromium >/dev/null 2>&1 && ! command -v chromium-browser >/dev/null 2>&1; then
+            npx --yes playwright install chromium
+            npx --yes playwright install-deps chromium
+          fi
+
+      - name: Generate bilingual mobile screenshots
+        run: npm run screenshots
+
+      - name: Verify screenshots match current version
+        run: node scripts/screenshots.mjs check --strict-version
+
+      - name: Upload screenshots artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: readme-screenshots
+          path: docs/screenshots/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Commit updated screenshots
+        if: inputs.commit_changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/
+          if git diff --cached --quiet; then
+            echo "No screenshot changes to commit."
+            exit 0
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          git commit -m "docs: refresh README screenshots for v${VERSION}"
+          git push origin "HEAD:${{ github.ref_name }}"

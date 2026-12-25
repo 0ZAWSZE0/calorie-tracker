@@ -1,0 +1,76 @@
+{
+  "version": "1.2.0",
+  "generatedAt": "2026-12-25T19:20:30.381Z",
+  "viewport": {
+    "width": 390,
+    "height": 844,
+    "deviceScaleFactor": 2
+  },
+  "uiHash": "72783d3730fdd37a1afb0930c5ba1da9d5d467de3c7c982bb88dd4bb733841b2",
+  "files": {
+    "docs/screenshots/en/01-today-light.png": {
+      "bytes": 158722,
+      "sha256": "d07cdba84306f1872d0bcc0c91b423ed0c8aaf54018dcee1cf902a9390ff439e"
+    },
+    "docs/screenshots/en/02-today-dark.png": {
+      "bytes": 159125,
+      "sha256": "4054e2e99d6418113222398ce074c2d4eaaa8d545807eec42e98a985fdbd6399"
+    },
+    "docs/screenshots/en/03-quick-log.png": {
+      "bytes": 134644,
+      "sha256": "2b15f2c93c7ace081ad4a6051a4a4a49c7fa10fc27d7ed87e6389643da622e45"
+    },
+    "docs/screenshots/en/04-food-library.png": {
+      "bytes": 217993,
+      "sha256": "a64279574a9e3fec15ff3fb005d8051512cfcc5f2ea502f344db905567822d8a"
+    },
+    "docs/screenshots/en/05-calendar.png": {
+      "bytes": 140540,
+      "sha256": "9ecd5c4cbe86a2f737b347b4e4398a88808490dd2331fff4cd7ec05729667de2"
+    },
+    "docs/screenshots/en/06-weight-trend.png": {
+      "bytes": 151798,
+      "sha256": "cbba2d475d2a8bb7af9e970b06390fda39258b5875100e66b30efe60f4318702"
+    },
+    "docs/screenshots/en/07-plan-adaptive.png": {
+      "bytes": 169035,
+      "sha256": "698e303e708bc7d7747429ba67826453dec5c369ebc4fe3cb93d7fb26a0b5362"
+    },
+    "docs/screenshots/en/08-onboarding.png": {
+      "bytes": 130670,
+      "sha256": "c67127ced11c374fe25d587b8e63e377de16c77792670dfd34a1f3110e1b5da1"
+    },
+    "docs/screenshots/zh-CN/01-today-light.png": {
+      "bytes": 172573,
+      "sha256": "50bdbb08a61daca2336104f21aef554f1d31a90ae32423e5926c2a9fc490f187"
+    },
+    "docs/screenshots/zh-CN/02-today-dark.png": {
+      "bytes": 174092,
+      "sha256": "8e3fde47024a5bfc7bbab34e464d2980c4b3757d2d5404a8c8c05437de64ad7d"
+    },
+    "docs/screenshots/zh-CN/03-quick-log.png": {
+      "bytes": 153777,
+      "sha256": "088000647d917cd1d65a07a6f8b56b6a823c31725cab352570cfafce90a5bb54"
+    },
+    "docs/screenshots/zh-CN/04-food-library.png": {
+      "bytes": 225337,
+      "sha256": "d8158f21d6dfafb00d9f5dda3481503d6ece56c70d2c6c5fdc958ea37aef6fc1"
+    },
+    "docs/screenshots/zh-CN/05-calendar.png": {
+      "bytes": 143543,
+      "sha256": "0fccb9788ed0369983872050eea28e05421a4a9a7d5e21a5c5a0d930e85ba880"
+    },
+    "docs/screenshots/zh-CN/06-weight-trend.png": {
+      "bytes": 163357,
+      "sha256": "43895e64a7676f25a7ed6a89acdab3c4e6c5f903e2c5b8e1a7a3af8f9cdf49ec"
+    },
+    "docs/screenshots/zh-CN/07-plan-adaptive.png": {
+      "bytes": 188653,
+      "sha256": "dcf857b78a0d657e295511e52e793cba19b910c7e0ecb307a26412a0550c0b55"
+    },
+    "docs/screenshots/zh-CN/08-onboarding.png": {
+      "bytes": 151947,
+      "sha256": "154ea93e08e5c282dd520d58e7697c2d7146a6879095bbb2fdec5b75527022dd"
+    }
+  }
+}

@@ -34,6 +34,9 @@ jobs:
       - name: Check SemVer consistency
         run: npm run version:check
 
+      - name: Verify README screenshots & manifest
+        run: npm run screenshots:check
+
       - name: Typecheck
         run: npm run typecheck
 

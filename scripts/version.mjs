@@ -5,6 +5,7 @@ import {
   extractReleaseNotes,
   promoteUnreleasedInChangelog,
 } from "./release-notes.mjs";
+import { checkScreenshots } from "./screenshots.mjs";
 
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 const TAG_RE = /^v(\d+\.\d+\.\d+)$/;
@@ -101,13 +102,25 @@ function runCheck(args) {
     errors.push(err instanceof Error ? err.message : String(err));
   }
 
+  const shotCheck = checkScreenshots({
+    repoRoot,
+    strictVersion: Boolean(tagVersion),
+    targetVersion,
+  });
+  for (const warn of shotCheck.warnings) {
+    console.warn(`[version:check:warn] ${warn}`);
+  }
+  if (!shotCheck.ok) {
+    errors.push(...shotCheck.errors);
+  }
+
   if (errors.length > 0) {
     console.error("Version check failed:\n- " + errors.join("\n- "));
     process.exit(1);
   }
 
   const tagNote = tagVersion ? ` (matches tag v${tagVersion})` : "";
-  console.log(`Version check passed: v${pkg.version}${tagNote} with release notes`);
+  console.log(`Version check passed: v${pkg.version}${tagNote} with release notes and screenshots`);
 }
 
 function runBump(args) {
@@ -149,6 +162,9 @@ function runBump(args) {
       `[ACTION REQUIRED] [Unreleased] in CHANGELOG.md was empty; scaffolded a placeholder section for v${nextVersion}. Fill in release notes before running npm run version:check or tagging the release.`
     );
   }
+  console.log(
+    `[ACTION REQUIRED] Run "npm run screenshots" before tagging v${nextVersion} so docs/screenshots/ and manifest.json match the new release.`
+  );
   console.log(`Next steps on main when releasing: git tag v${nextVersion} && git push origin v${nextVersion}`);
 }
 

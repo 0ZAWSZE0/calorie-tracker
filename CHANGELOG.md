@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 1-tap `+ Log` weight modal directly on `Weight → Trend`.
 - Weekly Adaptive TDEE Check-In dismissible banner on `Today` plus meal/weight progress bars in `AdaptiveTdeeCard`.
 - Fasting start-time backdating (`-2h` to `+15m`), `Discard` action, and persisted recent fasts history (`0005` Supabase migration).
+- Automated README live-app screenshot showcase pipeline (`scripts/screenshots.mjs`, `docs/screenshots/en/` & `zh-CN/`, `manifest.json`, `.github/workflows/screenshots.yml`) with bilingual 4×2 Product Showcase galleries in `README.md` and `README.zh-CN.md`, enforced in `version:check`, CI, and release verification.
 
 ### Changed
 - Cleaner `0 kcal` exercise display on `Today`.

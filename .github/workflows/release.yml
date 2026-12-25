@@ -79,6 +79,9 @@ jobs:
       - name: Verify version matches release tag
         run: node scripts/version.mjs check --tag "${{ steps.meta.outputs.release_tag }}"
 
+      - name: Verify screenshots match release version
+        run: node scripts/screenshots.mjs check --strict-version --tag "${{ steps.meta.outputs.release_tag }}"
+
       - name: Extract and verify release notes
         run: |
           node scripts/release-notes.mjs extract \
