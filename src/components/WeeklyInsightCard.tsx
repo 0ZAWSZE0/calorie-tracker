@@ -1,10 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { isMinorOverage } from "../lib/calendar";
 import { calculateWeeklyInsight } from "../lib/insights";
+import { getWeightUnitLabel, kgToDisplayWeight } from "../lib/units";
 import { AppCard } from "./AppCard";
 
 interface WeeklyInsightCardProps {
@@ -13,6 +15,8 @@ interface WeeklyInsightCardProps {
 
 export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
   const { state, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   const insight = useMemo(
     () =>
@@ -39,7 +43,11 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
   );
 
   const unitKcal = t("unitKcal");
-  const unitKg = t("unitKg");
+  const weightUnit = getWeightUnitLabel(state.unitSystem, t("unitKg"));
+  const displayWeightChange =
+    insight.weightChangeKg === null
+      ? null
+      : kgToDisplayWeight(insight.weightChangeKg, state.unitSystem);
 
   const deltaNote =
     insight.avgGoalDelta === null
@@ -56,10 +64,25 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
 
   const toneColors =
     insight.tone === "positive"
-      ? { bg: COLORS.accentSoft, border: COLORS.accentBorder, text: COLORS.accent, icon: "checkmark-circle-outline" as const }
+      ? {
+          bg: colors.accentSoft,
+          border: colors.accentBorder,
+          text: colors.accent,
+          icon: "checkmark-circle-outline" as const,
+        }
       : insight.tone === "warning"
-        ? { bg: "#FFFBEB", border: "#FDE68A", text: COLORS.warning, icon: "alert-circle-outline" as const }
-        : { bg: COLORS.infoBg, border: COLORS.infoBorder, text: COLORS.infoText, icon: "analytics-outline" as const };
+        ? {
+            bg: colors.warningBg,
+            border: colors.warningBorder,
+            text: colors.warningText,
+            icon: "alert-circle-outline" as const,
+          }
+        : {
+            bg: colors.infoBg,
+            border: colors.infoBorder,
+            text: colors.infoText,
+            icon: "analytics-outline" as const,
+          };
 
   return (
     <AppCard>
@@ -86,9 +109,9 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
         <View style={styles.metricTile}>
           <Text style={styles.metricLabel}>{t("insightWeightChangeLabel")}</Text>
           <Text style={styles.metricValue} numberOfLines={1}>
-            {insight.weightChangeKg === null
+            {displayWeightChange === null
               ? "--"
-              : `${insight.weightChangeKg > 0 ? "+" : ""}${insight.weightChangeKg.toFixed(1)} ${unitKg}`}
+              : `${displayWeightChange > 0 ? "+" : ""}${displayWeightChange.toFixed(1)} ${weightUnit}`}
           </Text>
         </View>
 
@@ -148,10 +171,10 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
                   }%`,
                   backgroundColor:
                     insight.weeklyBalanceKcal >= 0
-                      ? COLORS.accent
+                      ? colors.accent
                       : isWeeklyMinorOver
-                        ? COLORS.warning
-                        : COLORS.danger,
+                        ? colors.warning
+                        : colors.danger,
                 },
               ]}
             />
@@ -181,116 +204,117 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 10,
-  },
-  heading: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  period: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  metricsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  metricTile: {
-    flex: 1,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: 9,
-    gap: 3,
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  metricValue: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  deltaNote: {
-    marginTop: 8,
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  budgetBox: {
-    marginTop: 10,
-    padding: 10,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-    gap: 6,
-  },
-  budgetTopRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 6,
-  },
-  budgetTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  budgetBadge: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  budgetUnder: {
-    color: COLORS.accent,
-  },
-  budgetMinorOver: {
-    color: COLORS.warning,
-  },
-  budgetOver: {
-    color: COLORS.danger,
-  },
-  budgetTrack: {
-    width: "100%",
-    height: 7,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
-    overflow: "hidden",
-  },
-  budgetFill: {
-    height: "100%",
-    borderRadius: RADII.pill,
-  },
-  budgetMeta: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  callout: {
-    marginTop: 10,
-    flexDirection: "row",
-    alignItems: "flex-start",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-  },
-  calloutText: {
-    flex: 1,
-    fontSize: 13,
-    fontWeight: "600",
-    lineHeight: 18,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 10,
+    },
+    heading: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    period: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    metricsRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    metricTile: {
+      flex: 1,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      padding: 9,
+      gap: 3,
+    },
+    metricLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    metricValue: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    deltaNote: {
+      marginTop: 8,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    budgetBox: {
+      marginTop: 10,
+      padding: 10,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      gap: 6,
+    },
+    budgetTopRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 6,
+    },
+    budgetTitle: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    budgetBadge: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    budgetUnder: {
+      color: colors.accent,
+    },
+    budgetMinorOver: {
+      color: colors.warningText,
+    },
+    budgetOver: {
+      color: colors.danger,
+    },
+    budgetTrack: {
+      width: "100%",
+      height: 7,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.trackBg,
+      overflow: "hidden",
+    },
+    budgetFill: {
+      height: "100%",
+      borderRadius: RADII.pill,
+    },
+    budgetMeta: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    callout: {
+      marginTop: 10,
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 9,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+    },
+    calloutText: {
+      flex: 1,
+      fontSize: 13,
+      fontWeight: "600",
+      lineHeight: 18,
+    },
+  });

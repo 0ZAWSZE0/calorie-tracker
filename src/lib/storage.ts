@@ -65,6 +65,9 @@ export function createEmptyTrackerState(clearedByUser = false): TrackerState {
     favoriteFoods: [],
     profile: null,
     plannedGoalType: "",
+    unitSystem: "metric",
+    themeMode: "system",
+    lastAdaptiveCheckInDate: null,
     hasCompletedOnboarding: clearedByUser,
     isSampleData: false,
     clearedByUser,
@@ -162,6 +165,17 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     typeof parsed.plannedGoalType === "string" && GOAL_TYPE_SET.has(parsed.plannedGoalType)
       ? (parsed.plannedGoalType as TrackerState["plannedGoalType"])
       : "";
+  const unitSystem: TrackerState["unitSystem"] =
+    parsed.unitSystem === "imperial" ? "imperial" : "metric";
+  const themeMode: TrackerState["themeMode"] =
+    parsed.themeMode === "light" || parsed.themeMode === "dark"
+      ? parsed.themeMode
+      : "system";
+  const lastAdaptiveCheckInDate =
+    typeof parsed.lastAdaptiveCheckInDate === "string" &&
+    isValidISODate(parsed.lastAdaptiveCheckInDate)
+      ? parsed.lastAdaptiveCheckInDate
+      : null;
   const isSampleData = Boolean(parsed.isSampleData);
   const clearedByUser = Boolean(parsed.clearedByUser);
   const hasCompletedOnboarding =
@@ -193,6 +207,9 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     favoriteFoods,
     profile,
     plannedGoalType,
+    unitSystem,
+    themeMode,
+    lastAdaptiveCheckInDate,
     hasCompletedOnboarding,
     isSampleData,
     clearedByUser,

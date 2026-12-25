@@ -1,14 +1,24 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
+import { confirmAction } from "../lib/confirm";
 import {
   calculateFastingProgress,
   FASTING_PROTOCOLS,
   formatDurationHM,
 } from "../lib/fasting";
 import { AppCard } from "./AppCard";
+
+const START_ADJUST_DELTAS: ReadonlyArray<{ label: string; minutes: number }> = [
+  { label: "-2h", minutes: -120 },
+  { label: "-1h", minutes: -60 },
+  { label: "-30m", minutes: -30 },
+  { label: "-15m", minutes: -15 },
+  { label: "+15m", minutes: 15 },
+];
 
 function formatClock(isoStr: string | null): string {
   if (!isoStr) return "--:--";
@@ -19,12 +29,26 @@ function formatClock(isoStr: string | null): string {
   return `${hh}:${mm}`;
 }
 
+function formatShortDate(isoStr: string): string {
+  return isoStr.slice(5, 10);
+}
+
 interface FastingCardProps {
   bare?: boolean;
 }
 
 export function FastingCard({ bare = false }: FastingCardProps = {}) {
-  const { state, setFastingProtocol, startFast, endFast, t } = useTracker();
+  const {
+    state,
+    setFastingProtocol,
+    startFast,
+    adjustFastStart,
+    discardFast,
+    endFast,
+    t,
+  } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const isActive = Boolean(state.fastingState.startedAt);
@@ -41,8 +65,29 @@ export function FastingCard({ bare = false }: FastingCardProps = {}) {
     [state.fastingState, nowMs]
   );
 
-  const barColor = progress.reached ? COLORS.accent : "#7C3AED";
+  const recentHistory = useMemo(
+    () => (Array.isArray(state.fastingState.history) ? state.fastingState.history.slice(0, 5) : []),
+    [state.fastingState.history]
+  );
+
+  const barColor = progress.reached ? colors.accent : colors.purpleText;
   const Wrapper = bare ? View : AppCard;
+
+  const handleDiscard = () => {
+    if (progress.elapsedMs < 15 * 60000) {
+      discardFast();
+      return;
+    }
+    void (async () => {
+      const ok = await confirmAction(
+        t("fastingDiscardConfirmTitle"),
+        t("fastingDiscardConfirmBody"),
+        t("fastingDiscardButton"),
+        t("cancelButton")
+      );
+      if (ok) discardFast();
+    })();
+  };
 
   return (
     <Wrapper>
@@ -116,171 +161,358 @@ export function FastingCard({ bare = false }: FastingCardProps = {}) {
       )}
 
       {progress.isActive ? (
-        <Text style={styles.metaText}>
-          {progress.reached
-            ? t("fastingGoalReached")
-            : `${t("fastingEndsAt", { time: formatClock(progress.endsAtISO) })} · ${progress.percentRaw}%`}
-        </Text>
+        <>
+          <Text style={styles.metaText}>
+            {t("fastingStartedAt", { time: formatClock(state.fastingState.startedAt) })} ·{" "}
+            {progress.reached
+              ? t("fastingGoalReached")
+              : `${t("fastingEndsAt", { time: formatClock(progress.endsAtISO) })} · ${progress.percentRaw}%`}
+          </Text>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.adjustRow}
+          >
+            <Text style={styles.adjustLabel}>{t("fastingAdjustStartLabel")}</Text>
+            {START_ADJUST_DELTAS.map((opt) => (
+              <Pressable
+                key={opt.label}
+                accessibilityRole="button"
+                onPress={() => {
+                  adjustFastStart(opt.minutes);
+                  setNowMs(Date.now());
+                }}
+                style={({ pressed }) => [styles.adjustChip, pressed && styles.adjustPressed]}
+              >
+                <Text style={styles.adjustChipText}>{opt.label}</Text>
+              </Pressable>
+            ))}
+          </ScrollView>
+        </>
       ) : null}
 
-      <Pressable
-        accessibilityRole="button"
-        onPress={progress.isActive ? endFast : startFast}
-        style={({ pressed }) => [
-          styles.actionBtn,
-          progress.isActive ? styles.endBtn : styles.startBtn,
-          pressed && (progress.isActive ? styles.endPressed : styles.startPressed),
-        ]}
-      >
-        <Text
-          style={[
-            styles.actionText,
-            progress.isActive ? styles.endText : styles.startText,
+      {progress.isActive ? (
+        <View style={styles.actionRow}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={handleDiscard}
+            style={({ pressed }) => [
+              styles.discardBtn,
+              pressed && styles.discardPressed,
+            ]}
+          >
+            <Text style={styles.discardText}>{t("fastingDiscardButton")}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={endFast}
+            style={({ pressed }) => [
+              styles.actionBtn,
+              styles.flex1,
+              styles.endBtn,
+              pressed && styles.endPressed,
+            ]}
+          >
+            <Text style={[styles.actionText, styles.endText]}>
+              {t("fastingEndButton")}
+            </Text>
+          </Pressable>
+        </View>
+      ) : (
+        <Pressable
+          accessibilityRole="button"
+          onPress={startFast}
+          style={({ pressed }) => [
+            styles.actionBtn,
+            styles.startBtn,
+            pressed && styles.startPressed,
           ]}
         >
-          {t(progress.isActive ? "fastingEndButton" : "fastingStartButton")}
-        </Text>
-      </Pressable>
+          <Text style={[styles.actionText, styles.startText]}>
+            {t("fastingStartButton")}
+          </Text>
+        </Pressable>
+      )}
+
+      {recentHistory.length > 0 ? (
+        <View style={styles.historyWrap}>
+          <Text style={styles.historyHeading}>{t("fastingHistoryHeading")}</Text>
+          {recentHistory.map((item) => (
+            <View key={item.id} style={styles.historyRow}>
+              <View style={styles.historyLeft}>
+                <Text style={styles.historyDate}>{formatShortDate(item.endedAt)}</Text>
+                <View style={styles.historyProtoPill}>
+                  <Text style={styles.historyProtoText}>{item.protocol}</Text>
+                </View>
+              </View>
+              <View style={styles.historyRight}>
+                <Text style={styles.historyDur}>
+                  {formatDurationHM(item.durationMin * 60000)}
+                </Text>
+                <Ionicons
+                  name={item.reached ? "checkmark-circle" : "ellipse-outline"}
+                  size={15}
+                  color={item.reached ? colors.accent : colors.muted}
+                />
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : null}
     </Wrapper>
   );
 }
 
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-    marginBottom: 10,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  heading: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  countBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-    backgroundColor: "#F5F3FF",
-    borderWidth: 1,
-    borderColor: "#DDD6FE",
-  },
-  countText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: "#6D28D9",
-  },
-  protocolRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 10,
-  },
-  protoChip: {
-    flex: 1,
-    minHeight: 34,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  protoChipActive: {
-    backgroundColor: "#F5F3FF",
-    borderColor: "#C4B5FD",
-  },
-  protoText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.muted,
-  },
-  protoTextActive: {
-    color: "#6D28D9",
-  },
-  progressTrack: {
-    width: "100%",
-    height: 10,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
-    overflow: "hidden",
-  },
-  progressFill: {
-    height: "100%",
-    borderRadius: RADII.pill,
-  },
-  timerRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginTop: 10,
-  },
-  timerTile: {
-    flex: 1,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: 9,
-    gap: 2,
-    alignItems: "center",
-  },
-  timerLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  timerValue: {
-    fontSize: 15,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-  hintText: {
-    marginTop: 8,
-    fontSize: 12,
-    color: COLORS.muted,
-  },
-  metaText: {
-    marginTop: 6,
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  actionBtn: {
-    marginTop: 10,
-    minHeight: 40,
-    borderRadius: RADII.md,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  startBtn: {
-    backgroundColor: "#F5F3FF",
-    borderWidth: 1,
-    borderColor: "#C4B5FD",
-  },
-  startPressed: {
-    backgroundColor: "#EDE9FE",
-  },
-  endBtn: {
-    backgroundColor: COLORS.dangerBg,
-    borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
-  },
-  endPressed: {
-    backgroundColor: "#F9DFDC",
-  },
-  actionText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  startText: {
-    color: "#6D28D9",
-  },
-  endText: {
-    color: COLORS.danger,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8,
+      marginBottom: 10,
+    },
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    heading: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    countBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.purpleBg,
+      borderWidth: 1,
+      borderColor: colors.purpleBorder,
+    },
+    countText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.purpleText,
+    },
+    protocolRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginBottom: 10,
+    },
+    protoChip: {
+      flex: 1,
+      minHeight: 34,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    protoChipActive: {
+      backgroundColor: colors.purpleBg,
+      borderColor: colors.purpleBorder,
+    },
+    protoText: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.muted,
+    },
+    protoTextActive: {
+      color: colors.purpleText,
+    },
+    progressTrack: {
+      width: "100%",
+      height: 10,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.trackBg,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: "100%",
+      borderRadius: RADII.pill,
+    },
+    timerRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 10,
+    },
+    timerTile: {
+      flex: 1,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      padding: 9,
+      gap: 2,
+      alignItems: "center",
+    },
+    timerLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    timerValue: {
+      fontSize: 15,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    hintText: {
+      marginTop: 8,
+      fontSize: 12,
+      color: colors.muted,
+    },
+    metaText: {
+      marginTop: 6,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    adjustRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      marginTop: 8,
+    },
+    adjustLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    adjustChip: {
+      minHeight: 28,
+      paddingHorizontal: 9,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    adjustPressed: {
+      backgroundColor: colors.pressedBg,
+    },
+    adjustChipText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    actionRow: {
+      flexDirection: "row",
+      gap: 8,
+      marginTop: 10,
+    },
+    flex1: {
+      flex: 1,
+      marginTop: 0,
+    },
+    actionBtn: {
+      marginTop: 10,
+      minHeight: 40,
+      borderRadius: RADII.md,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    discardBtn: {
+      minHeight: 40,
+      paddingHorizontal: 14,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    discardPressed: {
+      backgroundColor: colors.pressedBg,
+    },
+    discardText: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    startBtn: {
+      backgroundColor: colors.purpleBg,
+      borderWidth: 1,
+      borderColor: colors.purpleBorder,
+    },
+    startPressed: {
+      backgroundColor: colors.purplePressedBg,
+    },
+    endBtn: {
+      backgroundColor: colors.dangerBg,
+      borderWidth: 1,
+      borderColor: colors.dangerBorder,
+    },
+    endPressed: {
+      backgroundColor: colors.dangerPressedBg,
+    },
+    actionText: {
+      fontSize: 14,
+      fontWeight: "700",
+    },
+    startText: {
+      color: colors.purpleText,
+    },
+    endText: {
+      color: colors.danger,
+    },
+    historyWrap: {
+      marginTop: 12,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      gap: 6,
+    },
+    historyHeading: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.muted,
+    },
+    historyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      paddingVertical: 5,
+      paddingHorizontal: 9,
+      borderRadius: RADII.sm,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    historyLeft: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+    },
+    historyDate: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    historyProtoPill: {
+      paddingHorizontal: 6,
+      paddingVertical: 1,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.purpleBg,
+      borderWidth: 1,
+      borderColor: colors.purpleBorder,
+    },
+    historyProtoText: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: colors.purpleText,
+    },
+    historyRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    historyDur: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.text,
+    },
+  });

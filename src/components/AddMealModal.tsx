@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { customFoodToStarterItem } from "../lib/customFoods";
 import type { TranslationKey } from "../lib/i18n";
@@ -57,6 +58,8 @@ export function AddMealModal({
   onOpenCombos,
 }: AddMealModalProps) {
   const { language, state, getCategoryLabel, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const quickParseRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [quickParseInput, setQuickParseInput] = useState("");
   const [name, setName] = useState("");
@@ -254,8 +257,8 @@ export function AddMealModal({
           }}
           style={({ pressed }) => [styles.shortcutChip, styles.libraryChip, pressed && styles.chipPressed]}
         >
-          <Ionicons name="book-outline" size={14} color={COLORS.accent} />
-          <Text style={[styles.shortcutText, { color: COLORS.accent }]}>
+          <Ionicons name="book-outline" size={14} color={colors.accent} />
+          <Text style={[styles.shortcutText, { color: colors.accent }]}>
             {t("foodLibraryButton")}
           </Text>
         </Pressable>
@@ -267,8 +270,8 @@ export function AddMealModal({
           }}
           style={({ pressed }) => [styles.shortcutChip, styles.comboChip, pressed && styles.chipPressed]}
         >
-          <Ionicons name="layers-outline" size={14} color={COLORS.infoText} />
-          <Text style={[styles.shortcutText, { color: COLORS.infoText }]}>
+          <Ionicons name="layers-outline" size={14} color={colors.infoText} />
+          <Text style={[styles.shortcutText, { color: colors.infoText }]}>
             {t("combosButton")}
           </Text>
         </Pressable>
@@ -276,13 +279,13 @@ export function AddMealModal({
 
       <View style={styles.quickParseWrap}>
         <View style={styles.quickParseInputRow}>
-          <Ionicons name="sparkles-outline" size={15} color={COLORS.accent} />
+          <Ionicons name="sparkles-outline" size={15} color={colors.accent} />
           <TextInput
             ref={quickParseRef}
             value={quickParseInput}
             onChangeText={setQuickParseInput}
             placeholder={t("quickParsePlaceholder")}
-            placeholderTextColor={COLORS.muted}
+            placeholderTextColor={colors.muted}
             accessibilityLabel={t("quickParseLabel")}
             autoCorrect={false}
             style={styles.quickParseInput}
@@ -292,7 +295,7 @@ export function AddMealModal({
               accessibilityRole="button"
               onPress={() => setQuickParseInput("")}
             >
-              <Ionicons name="close-circle" size={16} color={COLORS.muted} />
+              <Ionicons name="close-circle" size={16} color={colors.muted} />
             </Pressable>
           ) : null}
         </View>
@@ -328,7 +331,7 @@ export function AddMealModal({
                       }}
                       style={({ pressed }) => [styles.unmatchedChip, pressed && styles.chipPressed]}
                     >
-                      <Ionicons name="add-outline" size={12} color="#B45309" />
+                      <Ionicons name="add-outline" size={12} color={colors.warningText} />
                       <Text style={styles.unmatchedChipText} numberOfLines={1}>
                         {clause}
                       </Text>
@@ -342,7 +345,7 @@ export function AddMealModal({
               onPress={handleAddParsedBatch}
               style={({ pressed }) => [styles.batchAddBtn, pressed && styles.primaryPressed]}
             >
-              <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
+              <Ionicons name="checkmark-done-outline" size={15} color={colors.onAccent} />
               <Text style={styles.batchAddBtnText}>
                 {t("quickParseAddAllButton", {
                   count: quickParseBatch.items.length,
@@ -377,7 +380,7 @@ export function AddMealModal({
                   onPress={() => handleQuickLogParsedMeal(match)}
                   style={({ pressed }) => [styles.parsedQuickLogBtn, pressed && styles.chipPressed]}
                 >
-                  <Ionicons name="add" size={18} color={COLORS.accent} />
+                  <Ionicons name="add" size={18} color={colors.accent} />
                 </Pressable>
               </View>
             ))}
@@ -396,7 +399,7 @@ export function AddMealModal({
             if (errorKey) setErrorKey("");
           }}
           placeholder={t("foodNamePlaceholder")}
-          placeholderTextColor={COLORS.muted}
+          placeholderTextColor={colors.muted}
           maxLength={80}
           style={styles.input}
         />
@@ -412,7 +415,7 @@ export function AddMealModal({
           }}
           keyboardType="number-pad"
           placeholder={t("caloriesPlaceholder")}
-          placeholderTextColor={COLORS.muted}
+          placeholderTextColor={colors.muted}
           style={styles.input}
         />
       </View>
@@ -422,7 +425,7 @@ export function AddMealModal({
         <View style={styles.catRow}>
           {MEAL_CATEGORIES.map((cat) => {
             const selected = cat === category;
-            const catColors = CATEGORY_COLORS[cat];
+            const catColors = theme.categoryColors[cat];
             return (
               <Pressable
                 key={cat}
@@ -473,7 +476,7 @@ export function AddMealModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -487,7 +490,7 @@ export function AddMealModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -501,7 +504,7 @@ export function AddMealModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -517,7 +520,7 @@ export function AddMealModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -531,7 +534,7 @@ export function AddMealModal({
                 }}
                 keyboardType="number-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -586,7 +589,7 @@ export function AddMealModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   shortcutsRow: {
     flexDirection: "row",
     gap: 8,
@@ -601,12 +604,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   libraryChip: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   comboChip: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
+    backgroundColor: colors.infoBg,
+    borderColor: colors.infoBorder,
   },
   chipPressed: {
     opacity: 0.8,
@@ -626,13 +629,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   quickParseInput: {
     flex: 1,
     fontSize: 13,
-    color: COLORS.text,
+    color: colors.text,
     paddingVertical: 4,
   },
   parsedList: {
@@ -654,16 +657,16 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   parsedQuickLogBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -671,8 +674,8 @@ const styles = StyleSheet.create({
     padding: 9,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     gap: 7,
   },
   batchItemsList: {
@@ -688,17 +691,17 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   batchItemMeta: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   batchAddBtn: {
     minHeight: 36,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -708,20 +711,20 @@ const styles = StyleSheet.create({
   batchAddBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   unmatchedBox: {
     padding: 7,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
     gap: 5,
   },
   unmatchedTitle: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#B45309",
+    color: colors.warningText,
   },
   unmatchedChipsRow: {
     flexDirection: "row",
@@ -736,25 +739,25 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: "#FCD34D",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.surface,
   },
   unmatchedChipText: {
     fontSize: 11,
     fontWeight: "600",
-    color: "#92400E",
+    color: colors.warningStrongText,
     maxWidth: 160,
   },
   parsedChipTitle: {
     flex: 1,
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   parsedChipMeta: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   field: {
     gap: 4,
@@ -762,17 +765,17 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 42,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 12,
     fontSize: 15,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   catRow: {
     flexDirection: "row",
@@ -784,15 +787,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   catPillText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   macroToggle: {
     alignSelf: "flex-start",
@@ -801,7 +804,7 @@ const styles = StyleSheet.create({
   macroToggleText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   macroSection: {
     gap: 6,
@@ -815,13 +818,13 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     gap: 2,
   },
   labelCheckWarn: {
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
   },
   labelCheckTop: {
     flexDirection: "row",
@@ -833,17 +836,17 @@ const styles = StyleSheet.create({
   labelCheckText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   labelCheckDensity: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   labelCheckWarnText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.warning,
+    color: colors.warning,
   },
   macroField: {
     flex: 1,
@@ -853,35 +856,35 @@ const styles = StyleSheet.create({
   macroLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   macroInput: {
     minHeight: 38,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   primaryBtn: {
     minHeight: 44,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
   primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryText: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   errorText: {
     fontSize: 13,
-    color: COLORS.danger,
+    color: colors.danger,
   },
 });

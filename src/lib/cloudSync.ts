@@ -6,6 +6,7 @@ import type {
   DayMacroMode,
   ExerciseEntry,
   FastingProtocol,
+  FastingSession,
   FavoriteFood,
   FitnessGoal,
   LanguageCode,
@@ -36,6 +37,10 @@ export interface UserSettingsRow {
   fasting_protocol: string;
   fasting_started_at: string | null;
   fasting_completed_count: number;
+  fasting_history?: FastingSession[] | null;
+  unit_system?: string;
+  theme_mode?: string;
+  last_adaptive_checkin_date?: string | null;
   language: string;
   updated_at?: string;
 }
@@ -210,6 +215,12 @@ export function trackerStateToRows(
     fasting_protocol: state.fastingState.protocol,
     fasting_started_at: state.fastingState.startedAt,
     fasting_completed_count: Math.max(0, Math.floor(state.fastingState.completedCount)),
+    fasting_history: Array.isArray(state.fastingState.history)
+      ? state.fastingState.history
+      : [],
+    unit_system: state.unitSystem,
+    theme_mode: state.themeMode,
+    last_adaptive_checkin_date: state.lastAdaptiveCheckInDate,
     language,
   };
 
@@ -572,7 +583,16 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
       protocol: (bundle.settings?.fasting_protocol ?? "16:8") as FastingProtocol,
       startedAt: bundle.settings?.fasting_started_at ?? null,
       completedCount: bundle.settings?.fasting_completed_count ?? 0,
+      ...(Array.isArray(bundle.settings?.fasting_history)
+        ? { history: bundle.settings.fasting_history }
+        : {}),
     },
+    unitSystem: bundle.settings?.unit_system === "imperial" ? "imperial" : "metric",
+    themeMode:
+      bundle.settings?.theme_mode === "light" || bundle.settings?.theme_mode === "dark"
+        ? bundle.settings.theme_mode
+        : "system",
+    lastAdaptiveCheckInDate: bundle.settings?.last_adaptive_checkin_date ?? null,
     entriesByDate,
     goalByDate,
     weightsByDate,

@@ -13,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import {
   parseBackupJson,
@@ -59,6 +60,8 @@ export function BackupModal({
   onImportSuccess,
 }: BackupModalProps) {
   const { t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [csvTarget, setCsvTarget] = useState<"meals" | "weights">("meals");
   const [importText, setImportText] = useState("");
@@ -191,7 +194,7 @@ export function BackupModal({
               accessibilityLabel={t("cancelButton")}
               style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
             >
-              <Ionicons name="close" size={20} color={COLORS.text} />
+              <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
 
@@ -226,7 +229,7 @@ export function BackupModal({
                 if (errorKey) setErrorKey("");
               }}
               placeholder={t("backupModalImportPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               multiline
               autoCapitalize="none"
               autoCorrect={false}
@@ -299,21 +302,21 @@ export function BackupModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
   },
   sheet: {
     maxHeight: "86%",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
     gap: 10,
     borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -328,11 +331,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     fontWeight: "500",
   },
   closeBtn: {
@@ -340,13 +343,13 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   closeBtnPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   segmentRow: {
     flexDirection: "row",
@@ -357,56 +360,56 @@ const styles = StyleSheet.create({
     minHeight: 38,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   segmentText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   segmentTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   copyHint: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   textArea: {
     minHeight: 210,
     maxHeight: 320,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     padding: 12,
     fontSize: 12,
-    color: COLORS.text,
+    color: colors.text,
     fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }),
   },
   textAreaReadOnly: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
   },
   codeText: {
     fontSize: 12,
     lineHeight: 17,
-    color: COLORS.text,
+    color: colors.text,
     fontFamily: Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" }),
   },
   errorText: {
     fontSize: 13,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   feedbackText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   actions: {
     flexDirection: "row",
@@ -428,39 +431,39 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   cancelPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   cancelText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   secondaryBtn: {
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   secondaryPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   secondaryText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   primaryBtn: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
 });

@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
-import { estimateAdaptiveTdee } from "../src/lib/adaptiveTdee";
+import {
+  estimateAdaptiveTdee,
+  shouldShowAdaptiveCheckInPrompt,
+} from "../src/lib/adaptiveTdee";
 import {
   AUTO_UPDATE_CHECK_COOLDOWN_MS,
   checkRemoteVersion,
@@ -55,7 +58,10 @@ import {
   validateExerciseInput,
 } from "../src/lib/exercise";
 import {
+  adjustFastingStartTime,
   calculateFastingProgress,
+  completeFastingSession,
+  discardActiveFast,
   formatDurationHM,
   sanitizeFastingState,
 } from "../src/lib/fasting";
@@ -128,6 +134,19 @@ import {
   sanitizeFavoriteFoods,
   toggleFavoriteFoodList,
 } from "../src/lib/recents";
+import {
+  cmToDisplayLength,
+  cmToFeetInches,
+  displayLengthToCm,
+  displayWaterToMl,
+  displayWeightToKg,
+  feetInchesToCm,
+  formatWaterCompact,
+  getWaterDoubleStepMl,
+  getWaterStepMl,
+  kgToDisplayWeight,
+  mlToDisplayWater,
+} from "../src/lib/units";
 import { buildSampleDataset } from "../src/lib/sampleData";
 import {
   clampDailyWater,
@@ -1602,4 +1621,157 @@ test("phase 1 consistency: exercise budget parity, live weight, Goal ETA fallbac
   });
   assert.equal(merged.merged.eatBackExerciseCalories, true);
   assert.equal(merged.shouldPush, true);
+});
+
+test("phase 2A: units conversions, fasting backdating/history/discard, weekly check-in prompt, and cloud/backup round-trip", () => {
+  // 1) Units helpers keep canonical metric accurate
+  assert.equal(kgToDisplayWeight(70, "metric"), 70);
+  assert.equal(kgToDisplayWeight(70, "imperial"), 154.3);
+  assert.equal(displayWeightToKg(154.3, "imperial"), 70);
+  assert.equal(cmToDisplayLength(100, "imperial"), 39.4);
+  assert.equal(displayLengthToCm(39.4, "imperial"), 100.1);
+  assert.deepEqual(cmToFeetInches(177.8), { feet: 5, inches: 10 });
+  assert.equal(feetInchesToCm(5, 10), 177.8);
+  assert.equal(mlToDisplayWater(250, "imperial"), 8);
+  assert.equal(displayWaterToMl(8, "imperial"), 237);
+  assert.equal(getWaterStepMl("metric"), 250);
+  assert.equal(getWaterStepMl("imperial"), 237);
+  assert.equal(getWaterDoubleStepMl("imperial"), 473);
+  assert.equal(formatWaterCompact(1250, "metric"), "1250 ml");
+  assert.equal(formatWaterCompact(1250, "imperial"), "42 oz");
+
+  // 2) Fasting adjust start, complete with history, sanitize, and discard
+  const nowMs = Date.parse("2026-12-26T12:00:00.000Z");
+  const startIso = "2026-12-26T10:00:00.000Z";
+  const backdated = adjustFastingStartTime(
+    { protocol: "16:8", startedAt: startIso, completedCount: 2 },
+    -120,
+    nowMs
+  );
+  assert.equal(backdated.startedAt, "2026-12-26T08:00:00.000Z");
+  // Cannot move start into the future
+  const clampedFuture = adjustFastingStartTime(backdated, 600, nowMs);
+  assert.equal(clampedFuture.startedAt, new Date(nowMs).toISOString());
+
+  const longFastStart = "2026-12-25T19:00:00.000Z"; // 17h before nowMs
+  const completed = completeFastingSession(
+    { protocol: "16:8", startedAt: longFastStart, completedCount: 2 },
+    nowMs,
+    () => "fast-1"
+  );
+  assert.equal(completed.startedAt, null);
+  assert.equal(completed.completedCount, 3);
+  assert.equal(completed.history?.length, 1);
+  assert.equal(completed.history?.[0].reached, true);
+  assert.equal(completed.history?.[0].durationMin, 17 * 60);
+
+  const sanitizedFast = sanitizeFastingState({
+    protocol: "16:8",
+    startedAt: null,
+    completedCount: 3,
+    history: [
+      completed.history?.[0],
+      { id: "bad", protocol: "99:9", startedAt: "x", endedAt: "y", durationMin: 0, reached: false },
+    ],
+  });
+  assert.equal(sanitizedFast.history?.length, 1);
+
+  const discarded = discardActiveFast({
+    protocol: "16:8",
+    startedAt: startIso,
+    completedCount: 3,
+    history: completed.history,
+  });
+  assert.equal(discarded.startedAt, null);
+  assert.equal(discarded.completedCount, 3);
+  assert.equal(discarded.history?.length, 1);
+
+  // 3) Weekly Adaptive TDEE check-in prompt rules
+  const sample = buildSampleDataset("2026-12-20", "en");
+  const readyResult = estimateAdaptiveTdee({
+    entriesByDate: sample.entriesByDate,
+    weightsByDate: sample.weightsByDate,
+    referenceDate: "2026-12-20",
+    staticTdee: 2546,
+    goalType: "loseFast",
+    sex: "male",
+  });
+  assert.equal(
+    shouldShowAdaptiveCheckInPrompt({
+      result: readyResult,
+      currentGoalKcal: (readyResult.suggestedGoalKcal ?? 2000) + 120,
+      todayISO: "2026-12-20",
+      lastCheckInDate: null,
+    }),
+    true
+  );
+  assert.equal(
+    shouldShowAdaptiveCheckInPrompt({
+      result: readyResult,
+      currentGoalKcal: (readyResult.suggestedGoalKcal ?? 2000) + 120,
+      todayISO: "2026-12-20",
+      lastCheckInDate: "2026-12-17",
+    }),
+    false
+  );
+  assert.equal(
+    shouldShowAdaptiveCheckInPrompt({
+      result: readyResult,
+      currentGoalKcal: (readyResult.suggestedGoalKcal ?? 2000) + 120,
+      todayISO: "2026-12-20",
+      lastCheckInDate: "2026-12-10",
+    }),
+    true
+  );
+
+  // 4) Chart maxTargetSpread supports Imperial lb target lines
+  const lbGeom = buildChartGeometry(
+    [
+      { date: "2026-12-15", weight: 165.0 },
+      { date: "2026-12-20", weight: 164.0 },
+    ],
+    360,
+    200,
+    { targetWeightKg: 150.0, maxTargetSpread: 22 }
+  );
+  assert.ok(lbGeom && typeof lbGeom.targetY === "number");
+
+  // 5) Round-trip unitSystem, themeMode, lastAdaptiveCheckInDate & fasting history
+  sample.unitSystem = "imperial";
+  sample.themeMode = "dark";
+  sample.lastAdaptiveCheckInDate = "2026-12-20";
+  sample.fastingState.history = completed.history;
+
+  const backupRt = parseBackupJson(serializeBackupJson(sample, "2026-12-20T12:00:00.000Z"));
+  assert.equal(backupRt.state?.unitSystem, "imperial");
+  assert.equal(backupRt.state?.themeMode, "dark");
+  assert.equal(backupRt.state?.lastAdaptiveCheckInDate, "2026-12-20");
+  assert.equal(backupRt.state?.fastingState.history?.length, 1);
+
+  const cloudBundle = trackerStateToRows("user-2", sample, "en");
+  assert.equal(cloudBundle.settings?.unit_system, "imperial");
+  assert.equal(cloudBundle.settings?.theme_mode, "dark");
+  assert.equal(cloudBundle.settings?.last_adaptive_checkin_date, "2026-12-20");
+  assert.equal(cloudBundle.settings?.fasting_history?.length, 1);
+
+  const cloudRt = rowsToTrackerState(cloudBundle);
+  assert.equal(cloudRt.state.unitSystem, "imperial");
+  assert.equal(cloudRt.state.themeMode, "dark");
+  assert.equal(cloudRt.state.lastAdaptiveCheckInDate, "2026-12-20");
+  assert.equal(cloudRt.state.fastingState.history?.length, 1);
+
+  const base = createEmptyTrackerState(true);
+  const local = { ...structuredClone(base), unitSystem: "imperial" as const, themeMode: "dark" as const };
+  const merged = mergeTrackerStates({
+    base,
+    local,
+    remote: structuredClone(base),
+    localLanguage: "en",
+    remoteLanguage: "en",
+    lastLocalEditAt: "2026-12-20T12:00:00.000Z",
+    lastRemoteUpdatedAt: "2026-12-20T11:00:00.000Z",
+    localDirty: true,
+  });
+  assert.equal(merged.merged.unitSystem, "imperial");
+  assert.equal(merged.merged.themeMode, "dark");
 });

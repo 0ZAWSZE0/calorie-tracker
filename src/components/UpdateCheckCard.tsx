@@ -1,13 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { useAppUpdates } from "../context/UpdateContext";
 import { AppCard } from "./AppCard";
 
 export function UpdateCheckCard() {
   const { t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     metadata,
     result,
@@ -26,7 +29,7 @@ export function UpdateCheckCard() {
     <AppCard style={styles.card}>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <Ionicons name="refresh-circle-outline" size={18} color={COLORS.accent} />
+          <Ionicons name="refresh-circle-outline" size={18} color={colors.accent} />
           <Text style={styles.heading}>{t("updatesHeading")}</Text>
         </View>
         <View style={styles.versionBadge}>
@@ -189,153 +192,154 @@ export function UpdateCheckCard() {
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    paddingVertical: 11,
-    gap: 8,
-  },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: 8,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  heading: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  versionBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-  },
-  versionText: {
-    fontSize: 11,
-    fontWeight: "700",
-    color: COLORS.muted,
-  },
-  metaRow: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 6,
-  },
-  metaChip: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  metaChipText: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  noteText: {
-    fontSize: 11,
-    color: COLORS.muted,
-    lineHeight: 16,
-  },
-  idleHint: {
-    fontSize: 12,
-    color: COLORS.muted,
-  },
-  statusBox: {
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-    gap: 4,
-  },
-  statusSuccess: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
-  },
-  statusInfo: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
-  },
-  statusError: {
-    backgroundColor: COLORS.dangerBg,
-    borderColor: COLORS.dangerBorder,
-  },
-  statusText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.text,
-  },
-  statusSuccessText: {
-    color: COLORS.accent,
-  },
-  statusInfoText: {
-    color: COLORS.infoText,
-  },
-  statusErrorText: {
-    color: COLORS.danger,
-  },
-  releaseNotes: {
-    fontSize: 11,
-    color: COLORS.muted,
-    lineHeight: 15,
-  },
-  actionsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  flex1: {
-    flex: 1,
-  },
-  primaryBtn: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
-  },
-  primaryText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  secondaryBtn: {
-    minHeight: 40,
-    paddingHorizontal: 12,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  secondaryPressed: {
-    backgroundColor: "#D5EDE0",
-  },
-  secondaryText: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.accent,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  timestamp: {
-    fontSize: 11,
-    color: COLORS.muted,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    card: {
+      paddingVertical: 11,
+      gap: 8,
+    },
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      gap: 8,
+    },
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    heading: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    versionBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 2,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+    },
+    versionText: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.muted,
+    },
+    metaRow: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 6,
+    },
+    metaChip: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+    },
+    metaChipText: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    noteText: {
+      fontSize: 11,
+      color: colors.muted,
+      lineHeight: 16,
+    },
+    idleHint: {
+      fontSize: 12,
+      color: colors.muted,
+    },
+    statusBox: {
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      gap: 4,
+    },
+    statusSuccess: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accentBorder,
+    },
+    statusInfo: {
+      backgroundColor: colors.infoBg,
+      borderColor: colors.infoBorder,
+    },
+    statusError: {
+      backgroundColor: colors.dangerBg,
+      borderColor: colors.dangerBorder,
+    },
+    statusText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    statusSuccessText: {
+      color: colors.accent,
+    },
+    statusInfoText: {
+      color: colors.infoText,
+    },
+    statusErrorText: {
+      color: colors.danger,
+    },
+    releaseNotes: {
+      fontSize: 11,
+      color: colors.muted,
+      lineHeight: 15,
+    },
+    actionsRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    flex1: {
+      flex: 1,
+    },
+    primaryBtn: {
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: RADII.md,
+      backgroundColor: colors.accent,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    primaryPressed: {
+      backgroundColor: colors.accentPressed,
+    },
+    primaryText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.onAccent,
+    },
+    secondaryBtn: {
+      minHeight: 40,
+      paddingHorizontal: 12,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.accentBorder,
+      backgroundColor: colors.accentSoft,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    secondaryPressed: {
+      backgroundColor: colors.accentPressedBg,
+    },
+    secondaryText: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.accent,
+    },
+    btnDisabled: {
+      opacity: 0.6,
+    },
+    timestamp: {
+      fontSize: 11,
+      color: colors.muted,
+    },
+  });

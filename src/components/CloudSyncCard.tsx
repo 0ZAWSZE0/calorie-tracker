@@ -1,8 +1,9 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
 import { useSync } from "../context/SyncContext";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { summarizeTrackerState } from "../lib/backup";
 import { confirmAction } from "../lib/confirm";
@@ -16,6 +17,8 @@ function formatClockTime(iso: string): string {
 
 export function CloudSyncCard() {
   const { t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const {
     isConfigured,
     storageEngine,
@@ -58,11 +61,11 @@ export function CloudSyncCard() {
       <AppCard>
         <View style={styles.headerRow}>
           <View style={styles.titleRow}>
-            <Ionicons name="cloud-offline-outline" size={18} color={COLORS.muted} />
+            <Ionicons name="cloud-offline-outline" size={18} color={colors.muted} />
             <Text style={styles.heading}>{t("cloudHeading")}</Text>
           </View>
           <View style={styles.enginePill}>
-            <Ionicons name="server-outline" size={12} color={COLORS.accent} />
+            <Ionicons name="server-outline" size={12} color={colors.accent} />
             <Text style={styles.enginePillText}>{engineLabel}</Text>
           </View>
         </View>
@@ -198,13 +201,13 @@ export function CloudSyncCard() {
           <Ionicons
             name={session ? "cloud-done-outline" : "cloud-outline"}
             size={18}
-            color={session ? COLORS.accent : COLORS.infoText}
+            color={session ? colors.accent : colors.infoText}
           />
           <Text style={styles.heading}>{t("cloudHeading")}</Text>
         </View>
         <View style={styles.pillsRow}>
           <View style={styles.enginePill}>
-            <Ionicons name="server-outline" size={11} color={COLORS.accent} />
+            <Ionicons name="server-outline" size={11} color={colors.accent} />
             <Text style={styles.enginePillText}>{engineLabel}</Text>
           </View>
           <View style={[styles.statusPill, statusBadge.style]}>
@@ -234,7 +237,7 @@ export function CloudSyncCard() {
                 if (errorText) setErrorText("");
               }}
               placeholder={t("cloudEmailPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
@@ -250,7 +253,7 @@ export function CloudSyncCard() {
                 if (errorText) setErrorText("");
               }}
               placeholder={t("cloudPasswordPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
               secureTextEntry
@@ -353,7 +356,7 @@ export function CloudSyncCard() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -381,13 +384,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   enginePillText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   statusPill: {
     paddingHorizontal: 7,
@@ -399,36 +402,36 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
   },
-  badgeOk: { backgroundColor: COLORS.accentSoft, borderColor: COLORS.accentBorder },
-  badgeOkText: { color: COLORS.accent },
-  badgeInfo: { backgroundColor: COLORS.infoBg, borderColor: COLORS.infoBorder },
-  badgeInfoText: { color: COLORS.infoText },
-  badgeWarn: { backgroundColor: "#FFFBEB", borderColor: "#FDE68A" },
-  badgeWarnText: { color: "#B45309" },
-  badgeErr: { backgroundColor: COLORS.dangerBg, borderColor: COLORS.dangerBorder },
-  badgeErrText: { color: COLORS.danger },
-  badgeMuted: { backgroundColor: COLORS.surfaceMuted, borderColor: COLORS.border },
-  badgeMutedText: { color: COLORS.muted },
+  badgeOk: { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder },
+  badgeOkText: { color: colors.accent },
+  badgeInfo: { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
+  badgeInfoText: { color: colors.infoText },
+  badgeWarn: { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+  badgeWarnText: { color: colors.warningText },
+  badgeErr: { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+  badgeErrText: { color: colors.danger },
+  badgeMuted: { backgroundColor: colors.surfaceMuted, borderColor: colors.border },
+  badgeMutedText: { color: colors.muted },
   heading: {
     fontSize: 16,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   intro: {
     fontSize: 13,
-    color: COLORS.muted,
+    color: colors.muted,
     marginBottom: 4,
   },
   autoNote: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     marginBottom: 8,
     lineHeight: 15,
   },
   syncMeta: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
     marginBottom: 8,
   },
   formStack: {
@@ -440,7 +443,7 @@ const styles = StyleSheet.create({
   accountText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   field: {
     gap: 4,
@@ -448,17 +451,17 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 42,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 12,
     fontSize: 15,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   btnRow: {
     flexDirection: "row",
@@ -478,57 +481,57 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   primaryBtn: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   secondaryBtn: {
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   secondaryPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   secondaryText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   signOutBtn: {
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
+    borderColor: colors.dangerBorder,
     backgroundColor: "transparent",
   },
   signOutPressed: {
-    backgroundColor: COLORS.dangerBg,
+    backgroundColor: colors.dangerBg,
   },
   signOutText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.danger,
+    color: colors.danger,
   },
   errorText: {
     marginTop: 8,
     fontSize: 13,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   statusBanner: {
     marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   statusText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
 });

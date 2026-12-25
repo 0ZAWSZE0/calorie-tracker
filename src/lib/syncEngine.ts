@@ -338,6 +338,27 @@ export function mergeTrackerStates(options: {
     remote.fastingState,
     preferLocal
   );
+  const unitSystem = mergeScalar(
+    hasBase,
+    base?.unitSystem,
+    local.unitSystem,
+    remote.unitSystem,
+    preferLocal
+  );
+  const themeMode = mergeScalar(
+    hasBase,
+    base?.themeMode,
+    local.themeMode,
+    remote.themeMode,
+    preferLocal
+  );
+  const lastAdaptiveCheckInDate = mergeScalar(
+    hasBase,
+    base?.lastAdaptiveCheckInDate,
+    local.lastAdaptiveCheckInDate,
+    remote.lastAdaptiveCheckInDate,
+    preferLocal
+  );
 
   for (const s of [
     goal,
@@ -347,6 +368,9 @@ export function mergeTrackerStates(options: {
     eatBackExerciseCalories,
     waterGoalMl,
     fastingState,
+    unitSystem,
+    themeMode,
+    lastAdaptiveCheckInDate,
   ]) {
     if (s.conflict) conflictCount += 1;
   }
@@ -439,6 +463,9 @@ export function mergeTrackerStates(options: {
     favoriteFoods: favoriteFoods.list,
     profile: profile.value,
     plannedGoalType: plannedGoalType.value,
+    unitSystem: unitSystem.value,
+    themeMode: themeMode.value,
+    lastAdaptiveCheckInDate: lastAdaptiveCheckInDate.value,
     hasCompletedOnboarding: true,
     isSampleData: false,
     clearedByUser: true,
@@ -483,6 +510,9 @@ function normalizeForCompare(
     favoriteFoods: state.favoriteFoods,
     profile: state.profile,
     plannedGoalType: state.plannedGoalType,
+    unitSystem: state.unitSystem,
+    themeMode: state.themeMode,
+    lastAdaptiveCheckInDate: state.lastAdaptiveCheckInDate,
   };
 }
 

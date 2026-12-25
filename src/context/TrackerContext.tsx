@@ -14,7 +14,11 @@ import { sanitizeOptionalMacros } from "../lib/macros";
 import { buildComboFromEntries, cloneComboToMealEntries } from "../lib/mealTemplates";
 import { buildOnboardingCommitState, type OnboardingCommitPayload } from "../lib/onboarding";
 import { calculateCaloriePlan, type CaloriePlanResult } from "../lib/planner";
-import { calculateFastingProgress } from "../lib/fasting";
+import {
+  adjustFastingStartTime,
+  completeFastingSession,
+  discardActiveFast,
+} from "../lib/fasting";
 import { isFavoriteMatch, toggleFavoriteFoodList } from "../lib/recents";
 import {
   createEmptyTrackerState,
@@ -38,7 +42,9 @@ import type {
   MealComboItem,
   MealEntry,
   SavedMealCombo,
+  ThemeMode,
   TrackerState,
+  UnitSystem,
   UserProfile,
 } from "../types/tracker";
 
@@ -92,10 +98,15 @@ interface TrackerContextValue {
   setWaterGoal: (goalMl: number) => void;
   setFastingProtocol: (protocol: FastingProtocol) => void;
   startFast: () => void;
+  adjustFastStart: (deltaMinutes: number) => void;
+  discardFast: () => void;
   endFast: () => void;
   applyCaloriePlan: (profile: UserProfile) => CaloriePlanResult;
   applyAdaptiveGoal: (targetCalories: number) => void;
+  dismissAdaptiveCheckIn: (dateISO?: string) => void;
   setCustomGoal: (goal: number) => void;
+  setUnitSystem: (unit: UnitSystem) => void;
+  setThemeMode: (mode: ThemeMode) => void;
   setDayMacroMode: (date: string, mode: DayMacroMode) => void;
   saveCustomFood: (input: Omit<CustomFoodItem, "id" | "createdAt">) => CustomFoodItem;
   updateCustomFood: (foodId: string, updates: Omit<CustomFoodItem, "id" | "createdAt">) => void;
@@ -617,37 +628,81 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     }));
   }, [persistUpdate]);
 
-  const endFast = useCallback(() => {
-    persistUpdate((prev) => {
-      const progress = calculateFastingProgress(prev.fastingState, Date.now());
-      return {
+  const adjustFastStart = useCallback(
+    (deltaMinutes: number) => {
+      persistUpdate((prev) => ({
         ...prev,
-        fastingState: {
-          ...prev.fastingState,
-          startedAt: null,
-          completedCount: progress.reached
-            ? prev.fastingState.completedCount + 1
-            : prev.fastingState.completedCount,
-        },
-      };
-    });
+        fastingState: adjustFastingStartTime(prev.fastingState, deltaMinutes, Date.now()),
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const discardFast = useCallback(() => {
+    persistUpdate((prev) => ({
+      ...prev,
+      fastingState: discardActiveFast(prev.fastingState),
+    }));
+  }, [persistUpdate]);
+
+  const endFast = useCallback(() => {
+    persistUpdate((prev) => ({
+      ...prev,
+      fastingState: completeFastingSession(
+        prev.fastingState,
+        Date.now(),
+        () => createId("fast")
+      ),
+    }));
   }, [persistUpdate]);
 
   const applyAdaptiveGoal = useCallback(
     (targetCalories: number) => {
       const rounded = Math.max(1200, Math.min(10000, Math.round(targetCalories)));
-      const todayISO = getTodayISO();
+      const currentToday = getTodayISO();
       persistUpdate((prev) => ({
         ...prev,
         goal: rounded,
+        lastAdaptiveCheckInDate: currentToday,
         goalByDate: {
           ...prev.goalByDate,
           [selectedDate]: rounded,
-          [todayISO]: rounded,
+          [currentToday]: rounded,
         },
       }));
     },
     [persistUpdate, selectedDate]
+  );
+
+  const dismissAdaptiveCheckIn = useCallback(
+    (dateISO?: string) => {
+      const target = dateISO && isValidISODate(dateISO) ? dateISO : getTodayISO();
+      persistUpdate((prev) => ({
+        ...prev,
+        lastAdaptiveCheckInDate: target,
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const setUnitSystem = useCallback(
+    (unit: UnitSystem) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        unitSystem: unit === "imperial" ? "imperial" : "metric",
+      }));
+    },
+    [persistUpdate]
+  );
+
+  const setThemeMode = useCallback(
+    (mode: ThemeMode) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        themeMode: mode === "light" || mode === "dark" ? mode : "system",
+      }));
+    },
+    [persistUpdate]
   );
 
   const applyCaloriePlan = useCallback(
@@ -882,10 +937,15 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setWaterGoal,
       setFastingProtocol,
       startFast,
+      adjustFastStart,
+      discardFast,
       endFast,
       applyCaloriePlan,
       applyAdaptiveGoal,
+      dismissAdaptiveCheckIn,
       setCustomGoal,
+      setUnitSystem,
+      setThemeMode,
       setDayMacroMode,
       saveCustomFood,
       updateCustomFood,
@@ -935,10 +995,15 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setWaterGoal,
       setFastingProtocol,
       startFast,
+      adjustFastStart,
+      discardFast,
       endFast,
       applyCaloriePlan,
       applyAdaptiveGoal,
+      dismissAdaptiveCheckIn,
       setCustomGoal,
+      setUnitSystem,
+      setThemeMode,
       setDayMacroMode,
       saveCustomFood,
       updateCustomFood,

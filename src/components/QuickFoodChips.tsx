@@ -1,6 +1,7 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import type { QuickFoodSuggestion } from "../types/tracker";
 
@@ -11,6 +12,8 @@ interface QuickFoodChipsProps {
 
 export function QuickFoodChips({ suggestions, onQuickAdd }: QuickFoodChipsProps) {
   const { getCategoryLabel, t } = useTracker();
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   if (suggestions.length === 0) {
     return null;
@@ -25,7 +28,7 @@ export function QuickFoodChips({ suggestions, onQuickAdd }: QuickFoodChipsProps)
         contentContainerStyle={styles.row}
       >
         {suggestions.map((item) => {
-          const catColor = CATEGORY_COLORS[item.category];
+          const catColor = theme.categoryColors[item.category];
           return (
             <Pressable
               key={item.key}
@@ -57,67 +60,68 @@ export function QuickFoodChips({ suggestions, onQuickAdd }: QuickFoodChipsProps)
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    marginTop: 2,
-    paddingBottom: 6,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    gap: 6,
-  },
-  heading: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  row: {
-    gap: 8,
-    paddingRight: 4,
-  },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    minHeight: 36,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-  },
-  favoriteChip: {
-    backgroundColor: "#FFFDF5",
-    borderColor: "#F3D999",
-  },
-  chipPressed: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
-  },
-  star: {
-    fontSize: 13,
-    color: COLORS.starActive,
-  },
-  name: {
-    fontSize: 13,
-    fontWeight: "600",
-    color: COLORS.text,
-    maxWidth: 135,
-  },
-  catBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: RADII.pill,
-  },
-  catText: {
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  kcal: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.accent,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    container: {
+      marginTop: 2,
+      paddingBottom: 6,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      gap: 6,
+    },
+    heading: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.muted,
+      textTransform: "uppercase",
+      letterSpacing: 0.4,
+    },
+    row: {
+      gap: 8,
+      paddingRight: 4,
+    },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+      minHeight: 36,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+    },
+    favoriteChip: {
+      backgroundColor: colors.favoriteChipBg,
+      borderColor: colors.favoriteChipBorder,
+    },
+    chipPressed: {
+      backgroundColor: colors.accentSoft,
+      borderColor: colors.accentBorder,
+    },
+    star: {
+      fontSize: 13,
+      color: colors.starActive,
+    },
+    name: {
+      fontSize: 13,
+      fontWeight: "600",
+      color: colors.text,
+      maxWidth: 135,
+    },
+    catBadge: {
+      paddingHorizontal: 6,
+      paddingVertical: 2,
+      borderRadius: RADII.pill,
+    },
+    catText: {
+      fontSize: 10,
+      fontWeight: "700",
+    },
+    kcal: {
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.accent,
+    },
+  });

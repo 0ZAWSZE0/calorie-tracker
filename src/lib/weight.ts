@@ -45,6 +45,7 @@ export interface ChartGeometry {
 export interface ChartGeometryOptions {
   movingAverage?: WeightEntry[];
   targetWeightKg?: number | null;
+  maxTargetSpread?: number;
 }
 
 export type GoalProjectionStatus =
@@ -352,10 +353,11 @@ export function buildChartGeometry(
 
   const midpoint = (rawMin + rawMax) / 2;
   const targetKg = options?.targetWeightKg ?? null;
+  const maxSpread = options?.maxTargetSpread ?? 10;
   const showTargetLine =
     typeof targetKg === "number" &&
     Number.isFinite(targetKg) &&
-    Math.abs(targetKg - midpoint) <= 10;
+    Math.abs(targetKg - midpoint) <= maxSpread;
 
   if (showTargetLine && targetKg !== null) {
     if (targetKg < rawMin) rawMin = targetKg;

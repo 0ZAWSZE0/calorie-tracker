@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
 import { Platform, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { calculateProteinDensity, type MacroTotals } from "../lib/macros";
 import type { MealEntry } from "../types/tracker";
@@ -127,6 +128,8 @@ export function ShareDayModal({
   onClose,
 }: ShareDayModalProps) {
   const { t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [includeFoods, setIncludeFoods] = useState(true);
   const [statusText, setStatusText] = useState("");
 
@@ -277,7 +280,7 @@ export function ShareDayModal({
         <Ionicons
           name={includeFoods ? "checkbox" : "square-outline"}
           size={20}
-          color={includeFoods ? COLORS.accent : COLORS.muted}
+          color={includeFoods ? colors.accent : colors.muted}
         />
       </Pressable>
 
@@ -291,7 +294,7 @@ export function ShareDayModal({
             pressed && styles.secondaryPressed,
           ]}
         >
-          <Ionicons name="share-outline" size={16} color={COLORS.text} />
+          <Ionicons name="share-outline" size={16} color={colors.text} />
           <Text style={styles.secondaryText}>{t("shareDayCopyTextButton")}</Text>
         </Pressable>
 
@@ -316,7 +319,7 @@ export function ShareDayModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors }: AppTheme) => StyleSheet.create({
   previewCard: {
     backgroundColor: "#1B2420",
     borderRadius: RADII.lg,
@@ -415,7 +418,7 @@ const styles = StyleSheet.create({
   toggleLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   btnRow: {
     flexDirection: "row",
@@ -428,42 +431,42 @@ const styles = StyleSheet.create({
     minHeight: 42,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
   },
   secondaryPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   secondaryText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   primaryBtn: {
     minHeight: 42,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 6,
   },
   primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   statusText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
     textAlign: "center",
   },
 });

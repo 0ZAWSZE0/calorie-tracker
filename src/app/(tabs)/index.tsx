@@ -14,13 +14,8 @@ import { MealEditorModal } from "../../components/MealEditorModal";
 import { ShareDayModal } from "../../components/ShareDayModal";
 import { SheetModal } from "../../components/SheetModal";
 import { WaterTrackerCard } from "../../components/WaterTrackerCard";
-import {
-  CATEGORY_COLORS,
-  COLORS,
-  MACRO_COLORS,
-  RADII,
-  WATER_COLORS,
-} from "../../constants/theme";
+import { RADII, type AppTheme } from "../../constants/theme";
+import { useTheme } from "../../context/ThemeContext";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
 import { calculateLoggingStreak, isMinorOverage, sumDayCalories } from "../../lib/calendar";
 import { confirmAction } from "../../lib/confirm";
@@ -39,7 +34,14 @@ import {
   WHO_SODIUM_LIMIT_MG,
 } from "../../lib/macros";
 import { buildQuickFoodSuggestions } from "../../lib/recents";
-import { getWaterSummary, WATER_STEP_ML } from "../../lib/water";
+import { calculateCaloriePlan } from "../../lib/planner";
+import { estimateAdaptiveTdee, shouldShowAdaptiveCheckInPrompt } from "../../lib/adaptiveTdee";
+import {
+  formatWaterCompact,
+  getWaterStepMl,
+  mlToDisplayWater,
+} from "../../lib/units";
+import { getWaterSummary } from "../../lib/water";
 import { getLatestWeightKg } from "../../lib/weight";
 import {
   MEAL_CATEGORIES,
@@ -74,11 +76,15 @@ export default function TodayScreen() {
     adjustWater,
     toggleFavoriteFood,
     setDayMacroMode,
+    applyAdaptiveGoal,
+    dismissAdaptiveCheckIn,
     clearAllData,
     reopenOnboarding,
     t,
   } = useTracker();
 
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [undoToast, setUndoToast] = useState<UndoToastState | null>(null);
   const [ringLens, setRingLens] = useState<RingLens>("calories");
   const [showShareModal, setShowShareModal] = useState(false);
@@ -165,6 +171,49 @@ export default function TodayScreen() {
   const waterSummary = useMemo(
     () => getWaterSummary(state.waterMlByDate[selectedDate] ?? 0, state.waterGoalMl),
     [state.waterMlByDate, selectedDate, state.waterGoalMl]
+  );
+  const waterStepMl = getWaterStepMl(state.unitSystem);
+  const isImperial = state.unitSystem === "imperial";
+
+  const staticTdeeForCheckIn = useMemo(() => {
+    if (!state.profile) return null;
+    const plan = calculateCaloriePlan(state.profile);
+    return plan.errorKey ? null : (plan.tdee ?? null);
+  }, [state.profile]);
+
+  const adaptiveResult = useMemo(
+    () =>
+      estimateAdaptiveTdee({
+        entriesByDate: state.entriesByDate,
+        weightsByDate: state.weightsByDate,
+        referenceDate: todayISO,
+        staticTdee: staticTdeeForCheckIn,
+        goalType: state.plannedGoalType,
+        sex: state.profile?.sex ?? "male",
+        targetWeightKg: state.targetWeightKg,
+        currentWeightKg: effectiveWeightKg ?? null,
+      }),
+    [
+      state.entriesByDate,
+      state.weightsByDate,
+      todayISO,
+      staticTdeeForCheckIn,
+      state.plannedGoalType,
+      state.profile?.sex,
+      state.targetWeightKg,
+      effectiveWeightKg,
+    ]
+  );
+
+  const showAdaptivePrompt = useMemo(
+    () =>
+      shouldShowAdaptiveCheckInPrompt({
+        result: adaptiveResult,
+        currentGoalKcal: state.goal,
+        todayISO,
+        lastCheckInDate: state.lastAdaptiveCheckInDate,
+      }),
+    [adaptiveResult, state.goal, todayISO, state.lastAdaptiveCheckInDate]
   );
 
   const fastingProgress = useMemo(
@@ -407,8 +456,8 @@ export default function TodayScreen() {
     }
   };
 
-  const waterColor = waterSummary.reached ? COLORS.accent : WATER_COLORS.primary;
-  const fastingColor = fastingProgress.reached ? COLORS.accent : "#7C3AED";
+  const waterColor = waterSummary.reached ? colors.accent : theme.waterColors.primary;
+  const fastingColor = fastingProgress.reached ? colors.accent : "#7C3AED";
   const habitSheetTitle =
     activeHabit === "water"
       ? t("waterHeading")
@@ -453,7 +502,7 @@ export default function TodayScreen() {
           {state.hasCompletedOnboarding && !state.profile ? (
             <View style={styles.setupBanner}>
               <View style={styles.setupBannerLeft}>
-                <Ionicons name="sparkles-outline" size={15} color={COLORS.accent} />
+                <Ionicons name="sparkles-outline" size={15} color={colors.accent} />
                 <Text style={styles.setupBannerText} numberOfLines={1}>
                   {t("obTodaySetupBanner")}
                 </Text>
@@ -470,6 +519,64 @@ export default function TodayScreen() {
                   {t("obTodaySetupBannerAction")}
                 </Text>
               </Pressable>
+            </View>
+          ) : null}
+
+          {showAdaptivePrompt && adaptiveResult.suggestedGoalKcal !== null ? (
+            <View style={styles.checkInBanner}>
+              <View style={styles.checkInTopRow}>
+                <View style={styles.checkInTitleWrap}>
+                  <Ionicons name="pulse-outline" size={16} color={colors.infoText} />
+                  <Text style={styles.checkInTitle}>{t("adaptiveCheckInTitle")}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("adaptiveCheckInLater")}
+                  onPress={() => dismissAdaptiveCheckIn(todayISO)}
+                  style={({ pressed }) => [styles.starterCloseBtn, pressed && styles.actionPressed]}
+                >
+                  <Ionicons name="close" size={15} color={colors.muted} />
+                </Pressable>
+              </View>
+              <Text style={styles.checkInBody}>
+                {t("adaptiveCheckInBody", {
+                  tdee: adaptiveResult.adaptiveTdee ?? 0,
+                  target: adaptiveResult.suggestedGoalKcal,
+                })}
+              </Text>
+              <View style={styles.checkInBtnsRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => {
+                    const nextKcal = adaptiveResult.suggestedGoalKcal;
+                    if (nextKcal === null) return;
+                    applyAdaptiveGoal(nextKcal);
+                    setUndoToast({
+                      text: t("adaptiveAppliedStatus", { calories: nextKcal }),
+                    });
+                  }}
+                  style={({ pressed }) => [
+                    styles.checkInApplyBtn,
+                    pressed && styles.primaryBtnPressed,
+                  ]}
+                >
+                  <Text style={styles.checkInApplyText}>
+                    {t("adaptiveCheckInApply", {
+                      calories: adaptiveResult.suggestedGoalKcal,
+                    })}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => dismissAdaptiveCheckIn(todayISO)}
+                  style={({ pressed }) => [
+                    styles.checkInLaterBtn,
+                    pressed && styles.actionPressed,
+                  ]}
+                >
+                  <Text style={styles.checkInLaterText}>{t("adaptiveCheckInLater")}</Text>
+                </Pressable>
+              </View>
             </View>
           ) : null}
 
@@ -497,7 +604,7 @@ export default function TodayScreen() {
                     remainingKcal={proteinMet ? Math.round(dayMacros.proteinG) : proteinRemaining}
                     percentRaw={proteinPercent}
                     isOver={false}
-                    colorOverride={MACRO_COLORS.protein.bar}
+                    colorOverride={theme.macroColors.protein.bar}
                     label={t(proteinMet ? "ringProteinMetLabel" : "ringProteinLabel")}
                     unit="g"
                   />
@@ -542,7 +649,7 @@ export default function TodayScreen() {
                     <Ionicons
                       name={dayMode === "training" ? "barbell-outline" : "moon-outline"}
                       size={11}
-                      color={dayMode === "training" ? COLORS.infoText : COLORS.muted}
+                      color={dayMode === "training" ? colors.infoText : colors.muted}
                     />
                     <Text
                       style={[
@@ -556,7 +663,7 @@ export default function TodayScreen() {
                   </Pressable>
                   {currentStreak >= 2 ? (
                     <View style={styles.streakPill}>
-                      <Ionicons name="flame" size={11} color={COLORS.warning} />
+                      <Ionicons name="flame" size={11} color={colors.warning} />
                       <Text style={styles.streakPillText} numberOfLines={1}>
                         {t("todayStreakPill", { days: currentStreak })}
                       </Text>
@@ -613,7 +720,7 @@ export default function TodayScreen() {
                         styles.spreadSegment,
                         {
                           flex: categoryTotals[cat],
-                          backgroundColor: CATEGORY_COLORS[cat].text,
+                          backgroundColor: theme.categoryColors[cat].text,
                         },
                       ]}
                     />
@@ -625,7 +732,7 @@ export default function TodayScreen() {
                       <View
                         style={[
                           styles.spreadDot,
-                          { backgroundColor: CATEGORY_COLORS[cat].text },
+                          { backgroundColor: theme.categoryColors[cat].text },
                         ]}
                       />
                       <Text style={styles.spreadLegendText}>
@@ -646,21 +753,21 @@ export default function TodayScreen() {
                       labelKey: "macroProteinShort" as const,
                       current: dayMacros.proteinG,
                       target: macroTargets.proteinG,
-                      color: MACRO_COLORS.protein.bar,
+                      color: theme.macroColors.protein.bar,
                     },
                     {
                       key: "carbs",
                       labelKey: "macroCarbsShort" as const,
                       current: dayMacros.carbsG,
                       target: macroTargets.carbsG,
-                      color: MACRO_COLORS.carbs.bar,
+                      color: theme.macroColors.carbs.bar,
                     },
                     {
                       key: "fat",
                       labelKey: "macroFatShort" as const,
                       current: dayMacros.fatG,
                       target: macroTargets.fatG,
-                      color: MACRO_COLORS.fat.bar,
+                      color: theme.macroColors.fat.bar,
                     },
                   ] as const
                 ).map((item) => {
@@ -749,7 +856,9 @@ export default function TodayScreen() {
                   </Text>
                 </View>
                 <Text style={[styles.habitValue, { color: waterColor }]} numberOfLines={1}>
-                  {waterSummary.currentMl}/{waterSummary.goalMl}
+                  {isImperial
+                    ? `${mlToDisplayWater(waterSummary.currentMl, "imperial")}/${mlToDisplayWater(waterSummary.goalMl, "imperial")} oz`
+                    : `${waterSummary.currentMl}/${waterSummary.goalMl}`}
                 </Text>
                 <View style={styles.habitTrack}>
                   <View
@@ -762,11 +871,11 @@ export default function TodayScreen() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={t("waterPlus250")}
-                onPress={() => adjustWater(selectedDate, WATER_STEP_ML)}
+                accessibilityLabel={isImperial ? "+8 oz" : t("waterPlus250")}
+                onPress={() => adjustWater(selectedDate, waterStepMl)}
                 style={({ pressed }) => [styles.waterQuickBtn, pressed && styles.waterQuickPressed]}
               >
-                <Text style={styles.waterQuickText}>+250</Text>
+                <Text style={styles.waterQuickText}>{isImperial ? "+8 oz" : "+250"}</Text>
               </Pressable>
             </View>
 
@@ -777,13 +886,13 @@ export default function TodayScreen() {
               style={({ pressed }) => [styles.habitTile, pressed && styles.habitPressed]}
             >
               <View style={styles.habitLabelRow}>
-                <Ionicons name="flame-outline" size={15} color={COLORS.warning} />
+                <Ionicons name="flame-outline" size={15} color={colors.warning} />
                 <Text style={styles.habitLabel} numberOfLines={1}>
                   {t("todayHabitExercise")}
                 </Text>
               </View>
               <Text
-                style={[styles.habitValue, burned > 0 && { color: COLORS.warning }]}
+                style={[styles.habitValue, burned > 0 && { color: colors.warning }]}
                 numberOfLines={1}
               >
                 {burned > 0 ? `-${burned}` : "0"} {t("unitKcal")}
@@ -848,7 +957,7 @@ export default function TodayScreen() {
                 pressed && styles.primaryBtnPressed,
               ]}
             >
-              <Ionicons name="add-circle" size={19} color="#FFFFFF" />
+              <Ionicons name="add-circle" size={19} color={colors.onAccent} />
               <Text style={styles.actionPrimaryText} numberOfLines={1}>
                 {t("todayLogMealButton")}
               </Text>
@@ -862,7 +971,7 @@ export default function TodayScreen() {
               }}
               style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
             >
-              <Ionicons name="book-outline" size={18} color={COLORS.accent} />
+              <Ionicons name="book-outline" size={18} color={colors.accent} />
               <Text style={styles.actionSecondaryText} numberOfLines={1}>
                 {t("foodLibraryButton")}
               </Text>
@@ -873,7 +982,7 @@ export default function TodayScreen() {
               onPress={() => setShowCombosModal(true)}
               style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
             >
-              <Ionicons name="layers-outline" size={18} color={COLORS.infoText} />
+              <Ionicons name="layers-outline" size={18} color={colors.infoText} />
               <Text style={styles.actionSecondaryText} numberOfLines={1}>
                 {t("combosButton")}
               </Text>
@@ -886,7 +995,7 @@ export default function TodayScreen() {
                 onPress={() => setShowCopyModal(true)}
                 style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
               >
-                <Ionicons name="copy-outline" size={18} color={COLORS.muted} />
+                <Ionicons name="copy-outline" size={18} color={colors.muted} />
                 <Text style={styles.actionSecondaryText} numberOfLines={1}>
                   {t("todayCopyYesterdayShort")}
                 </Text>
@@ -925,7 +1034,7 @@ export default function TodayScreen() {
                     onPress={() => setShowShareModal(true)}
                     style={({ pressed }) => [styles.shareBtn, pressed && styles.clearBtnPressed]}
                   >
-                    <Ionicons name="share-outline" size={16} color={COLORS.accent} />
+                    <Ionicons name="share-outline" size={16} color={colors.accent} />
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
@@ -954,7 +1063,7 @@ export default function TodayScreen() {
                       pressed && styles.actionPressed,
                     ]}
                   >
-                    <Ionicons name="close" size={15} color={COLORS.muted} />
+                    <Ionicons name="close" size={15} color={colors.muted} />
                   </Pressable>
                 </View>
                 <View style={styles.starterPillsRow}>
@@ -966,7 +1075,7 @@ export default function TodayScreen() {
                       pressed && styles.primaryBtnPressed,
                     ]}
                   >
-                    <Ionicons name="sparkles-outline" size={13} color="#FFFFFF" />
+                    <Ionicons name="sparkles-outline" size={13} color={colors.onAccent} />
                     <Text style={styles.starterPillPrimaryText} numberOfLines={1}>
                       {t("obFirstMealQuickParse")}
                     </Text>
@@ -982,7 +1091,7 @@ export default function TodayScreen() {
                       pressed && styles.groupAddPressed,
                     ]}
                   >
-                    <Ionicons name="book-outline" size={13} color={COLORS.accent} />
+                    <Ionicons name="book-outline" size={13} color={colors.accent} />
                     <Text style={styles.starterPillText} numberOfLines={1}>
                       {t("foodLibraryButton")}
                     </Text>
@@ -995,7 +1104,7 @@ export default function TodayScreen() {
                       pressed && styles.groupAddPressed,
                     ]}
                   >
-                    <Ionicons name="add-outline" size={14} color={COLORS.accent} />
+                    <Ionicons name="add-outline" size={14} color={colors.accent} />
                     <Text style={styles.starterPillText} numberOfLines={1}>
                       {t("todayLogMealButton")}
                     </Text>
@@ -1006,7 +1115,7 @@ export default function TodayScreen() {
 
             <View style={styles.groupsStack}>
               {MEAL_CATEGORIES.map((cat, idx) => {
-                const badgeColor = CATEGORY_COLORS[cat];
+                const badgeColor = theme.categoryColors[cat];
                 const catEntries = groupedEntries[cat];
                 const catTotal = categoryTotals[cat];
                 return (
@@ -1033,7 +1142,7 @@ export default function TodayScreen() {
                           pressed && styles.groupAddPressed,
                         ]}
                       >
-                        <Ionicons name="add" size={17} color={COLORS.accent} />
+                        <Ionicons name="add" size={17} color={colors.accent} />
                       </Pressable>
                     </View>
 
@@ -1096,7 +1205,7 @@ export default function TodayScreen() {
                                   <Ionicons
                                     name={isFav ? "star" : "star-outline"}
                                     size={16}
-                                    color={isFav ? COLORS.starActive : COLORS.muted}
+                                    color={isFav ? colors.starActive : colors.muted}
                                   />
                                 </Pressable>
 
@@ -1106,7 +1215,7 @@ export default function TodayScreen() {
                                   accessibilityLabel={t("deleteEntryAria", { name: entry.name })}
                                   style={styles.iconActionBtn}
                                 >
-                                  <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                                  <Ionicons name="trash-outline" size={16} color={colors.danger} />
                                 </Pressable>
                               </View>
                             </View>
@@ -1209,16 +1318,16 @@ export default function TodayScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   pinnedDateWrap: {
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 4,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   pinnedDateInner: {
     width: "100%",
@@ -1245,32 +1354,32 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.infoBg,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
   },
   sampleBannerText: {
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   sampleClearBtn: {
     minHeight: 30,
     paddingHorizontal: 10,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   sampleClearPressed: {
-    backgroundColor: "#E8EFFB",
+    backgroundColor: colors.infoBg,
   },
   sampleClearText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   setupBanner: {
     flexDirection: "row",
@@ -1281,8 +1390,8 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   setupBannerLeft: {
     flex: 1,
@@ -1294,30 +1403,30 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   setupBannerBtn: {
     minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   setupBannerBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   starterCard: {
     marginBottom: 8,
     padding: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     gap: 8,
   },
   starterHeaderRow: {
@@ -1333,11 +1442,11 @@ const styles = StyleSheet.create({
   starterTitle: {
     fontSize: 13,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
   },
   starterSubtitle: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 15,
   },
   starterCloseBtn: {
@@ -1359,12 +1468,12 @@ const styles = StyleSheet.create({
     minHeight: 30,
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   starterPillPrimaryText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   starterPill: {
     flexDirection: "row",
@@ -1374,16 +1483,79 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.surface,
   },
   starterPillText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   heroCard: {
     paddingVertical: 12,
+  },
+  checkInBanner: {
+    padding: 10,
+    borderRadius: RADII.lg,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
+    gap: 6,
+  },
+  checkInTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  checkInTitleWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flex: 1,
+  },
+  checkInTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: colors.infoText,
+  },
+  checkInBody: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.text,
+  },
+  checkInBtnsRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 2,
+  },
+  checkInApplyBtn: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    backgroundColor: colors.infoText,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkInApplyText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: colors.onAccent,
+  },
+  checkInLaterBtn: {
+    minHeight: 34,
+    paddingHorizontal: 12,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  checkInLaterText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: colors.muted,
   },
   ringHeroRow: {
     flexDirection: "row",
@@ -1399,13 +1571,13 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   lensPillText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   densityMetaRow: {
     alignItems: "flex-end",
@@ -1413,12 +1585,12 @@ const styles = StyleSheet.create({
   densityMetaText: {
     fontSize: 10,
     fontWeight: "700",
-    color: MACRO_COLORS.protein.text,
+    color: macroColors.protein.text,
   },
   exerciseSeparateNote: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   spreadWrap: {
     marginTop: 10,
@@ -1429,7 +1601,7 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: RADII.pill,
     overflow: "hidden",
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     gap: 2,
   },
   spreadSegment: {
@@ -1453,7 +1625,7 @@ const styles = StyleSheet.create({
   spreadLegendText: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   ringBreakdownCol: {
     flex: 1,
@@ -1469,30 +1641,30 @@ const styles = StyleSheet.create({
     marginTop: 2,
     paddingTop: 5,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
   },
   breakdownLabel: {
     fontSize: 12,
     fontWeight: "500",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   breakdownValue: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   burnedAccentText: {
-    color: COLORS.warning,
+    color: colors.warning,
   },
   breakdownLabelStrong: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   breakdownValueStrong: {
     fontSize: 14,
     fontWeight: "800",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   badgeRow: {
     flexDirection: "row",
@@ -1505,14 +1677,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
   },
   goalBadgeText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   dayModePill: {
     flexDirection: "row",
@@ -1521,21 +1693,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   dayModePillActive: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
+    backgroundColor: colors.infoBg,
+    borderColor: colors.infoBorder,
   },
   dayModePillText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   dayModePillTextActive: {
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   streakPill: {
     flexDirection: "row",
@@ -1544,20 +1716,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: RADII.pill,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.warningBorder,
   },
   streakPillText: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#B45309",
+    color: colors.warningText,
   },
   macroSummaryRow: {
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
     flexDirection: "row",
     gap: 8,
   },
@@ -1568,18 +1740,18 @@ const styles = StyleSheet.create({
   macroSummaryLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   macroSummaryValue: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   macroBarTrack: {
     width: "100%",
     height: 6,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     overflow: "hidden",
   },
   macroBarFill: {
@@ -1600,33 +1772,33 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     gap: 6,
   },
   microPillWarn: {
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
   },
   microPillOver: {
-    borderColor: COLORS.dangerBorder,
-    backgroundColor: COLORS.dangerBg,
+    borderColor: colors.dangerBorder,
+    backgroundColor: colors.dangerBg,
   },
   microLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   microVal: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   microValWarn: {
-    color: "#B45309",
+    color: colors.warningText,
   },
   microValOver: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   habitStrip: {
     flexDirection: "row",
@@ -1635,9 +1807,9 @@ const styles = StyleSheet.create({
   habitTileWrap: {
     flex: 1,
     flexDirection: "column",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.lg,
     overflow: "hidden",
   },
@@ -1650,9 +1822,9 @@ const styles = StyleSheet.create({
   },
   waterQuickBtn: {
     minHeight: 24,
-    backgroundColor: WATER_COLORS.bg,
+    backgroundColor: waterColors.bg,
     borderTopWidth: 1,
-    borderTopColor: WATER_COLORS.border,
+    borderTopColor: waterColors.border,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1662,13 +1834,13 @@ const styles = StyleSheet.create({
   waterQuickText: {
     fontSize: 11,
     fontWeight: "700",
-    color: WATER_COLORS.primary,
+    color: waterColors.primary,
   },
   habitTile: {
     flex: 1,
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.lg,
     paddingHorizontal: 9,
     paddingVertical: 8,
@@ -1676,7 +1848,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
   },
   habitPressed: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
   },
   habitLabelRow: {
     flexDirection: "row",
@@ -1686,24 +1858,24 @@ const styles = StyleSheet.create({
   habitLabel: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
     flexShrink: 1,
   },
   habitValue: {
     fontSize: 13,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
   },
   habitSub: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   habitTrack: {
     width: "100%",
     height: 5,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     overflow: "hidden",
   },
   habitFill: {
@@ -1721,31 +1893,31 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
     gap: 3,
   },
   actionTilePrimary: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   primaryBtnPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   actionPressed: {
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
   },
   actionPrimaryText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   actionSecondaryText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   undoToast: {
     flexDirection: "row",
@@ -1755,21 +1927,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 9,
     borderRadius: RADII.md,
-    backgroundColor: "#1B2420",
+    backgroundColor: colors.toastBg,
   },
   undoToastText: {
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   undoBtn: {
     minHeight: 28,
     paddingHorizontal: 10,
     borderRadius: RADII.sm,
-    backgroundColor: "#26332D",
+    backgroundColor: colors.toastBtnBg,
     borderWidth: 1,
-    borderColor: "#6EE7B7",
+    borderColor: colors.toastAccent,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1779,7 +1951,7 @@ const styles = StyleSheet.create({
   undoBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#6EE7B7",
+    color: colors.toastAccent,
   },
   mealHeaderBtns: {
     flexDirection: "row",
@@ -1791,8 +1963,8 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1813,29 +1985,29 @@ const styles = StyleSheet.create({
   cardHeadingNoMargin: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   editHint: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   clearBtn: {
     minHeight: 30,
     paddingHorizontal: 10,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   clearBtnPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   clearBtnText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   groupsStack: {
     gap: 2,
@@ -1845,7 +2017,7 @@ const styles = StyleSheet.create({
   },
   groupBlockBorder: {
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
   },
   groupHeaderRow: {
     flexDirection: "row",
@@ -1867,25 +2039,25 @@ const styles = StyleSheet.create({
   groupTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   groupTotal: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   groupAddBtn: {
     width: 30,
     height: 30,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   groupAddPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   entriesList: {
     marginTop: 5,
@@ -1901,8 +2073,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   entryMain: {
     flex: 1,
@@ -1921,16 +2093,16 @@ const styles = StyleSheet.create({
   entryName: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   entryMacros: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   entryCalories: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   entryActions: {
     flexDirection: "row",
@@ -1942,13 +2114,13 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   starBtnActive: {
     borderColor: "#F6D58E",
-    backgroundColor: COLORS.starBg,
+    backgroundColor: colors.starBg,
   },
 });

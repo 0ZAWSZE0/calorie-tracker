@@ -4,8 +4,8 @@ import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { MajorUpdateModal } from "../components/MajorUpdateModal";
-import { COLORS } from "../constants/theme";
 import { SyncProvider } from "../context/SyncContext";
+import { ThemeProvider, useTheme } from "../context/ThemeContext";
 import { TrackerProvider, useTracker } from "../context/TrackerContext";
 import { UpdateProvider } from "../context/UpdateContext";
 
@@ -13,6 +13,7 @@ void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
   const { isReady, state } = useTracker();
+  const { colors, isDark } = useTheme();
   const router = useRouter();
   const segments = useSegments();
 
@@ -38,10 +39,10 @@ function RootNavigator() {
 
   return (
     <UpdateProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={isDark ? "light" : "dark"} />
       <Stack
         screenOptions={{
-          contentStyle: { backgroundColor: COLORS.bg },
+          contentStyle: { backgroundColor: colors.bg },
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
@@ -59,9 +60,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <TrackerProvider>
-        <SyncProvider>
-          <RootNavigator />
-        </SyncProvider>
+        <ThemeProvider>
+          <SyncProvider>
+            <RootNavigator />
+          </SyncProvider>
+        </ThemeProvider>
       </TrackerProvider>
     </SafeAreaProvider>
   );

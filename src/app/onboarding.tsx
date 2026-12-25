@@ -15,7 +15,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppCard } from "../components/AppCard";
 import { CalorieRing } from "../components/CalorieRing";
 import { SheetModal } from "../components/SheetModal";
-import { COLORS, MACRO_COLORS, RADII, WATER_COLORS } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useSync } from "../context/SyncContext";
 import { useTracker } from "../context/TrackerContext";
 import type { TranslationKey } from "../lib/i18n";
@@ -35,8 +36,16 @@ import {
 import {
   MAX_WATER_GOAL_ML,
   MIN_WATER_GOAL_ML,
-  WATER_STEP_ML,
 } from "../lib/water";
+import {
+  cmToFeetInches,
+  displayWeightToKg,
+  feetInchesToCm,
+  formatWaterCompact,
+  getWaterStepMl,
+  getWeightUnitLabel,
+  kgToDisplayWeight,
+} from "../lib/units";
 import {
   calculateGoalProjection,
   round1,
@@ -111,6 +120,7 @@ export default function OnboardingScreen() {
     setLanguage,
     completeOnboarding,
     skipOnboarding,
+    setUnitSystem,
     state,
     todayISO,
     t,
@@ -122,15 +132,24 @@ export default function OnboardingScreen() {
     signUp,
   } = useSync();
 
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [step, setStep] = useState(0);
   const [isCalculating, setIsCalculating] = useState(false);
   const calcTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const unitSystem = state.unitSystem;
+  const isImperial = unitSystem === "imperial";
+  const weightUnit = getWeightUnitLabel(unitSystem, t("unitKg"));
+  const waterStepMl = getWaterStepMl(unitSystem);
 
   const [direction, setDirection] = useState<GoalDirection>("lose");
   const [goal, setGoal] = useState<FitnessGoal>("loseFast");
   const [sex, setSex] = useState<Sex>("female");
   const [ageStr, setAgeStr] = useState("");
   const [heightStr, setHeightStr] = useState("");
+  const [heightFtStr, setHeightFtStr] = useState("");
+  const [heightInStr, setHeightInStr] = useState("");
   const [weightStr, setWeightStr] = useState("");
   const [targetWeightStr, setTargetWeightStr] = useState("");
   const [activity, setActivity] = useState<ActivityLevel>("moderate");
@@ -169,16 +188,46 @@ export default function OnboardingScreen() {
   }, [awaitingSignInSync, state.hasCompletedOnboarding, syncStatus, t]);
 
   const parsedAge = ageStr.trim() === "" ? Number.NaN : Number(ageStr.trim());
-  const parsedHeight = heightStr.trim() === "" ? Number.NaN : Number(heightStr.trim());
-  const parsedWeight = weightStr.trim() === "" ? Number.NaN : Number(weightStr.trim());
+  const parsedHeight = isImperial
+    ? feetInchesToCm(
+        heightFtStr.trim() === "" ? Number.NaN : Number(heightFtStr.trim()),
+        heightInStr.trim() === "" ? 0 : Number(heightInStr.trim())
+      )
+    : heightStr.trim() === ""
+      ? Number.NaN
+      : Number(heightStr.trim());
+  const parsedWeight = displayWeightToKg(
+    weightStr.trim() === "" ? Number.NaN : Number(weightStr.trim()),
+    unitSystem
+  );
   const parsedTargetRaw =
     direction === "maintain" || targetWeightStr.trim() === ""
       ? null
-      : Number(targetWeightStr.trim());
+      : displayWeightToKg(Number(targetWeightStr.trim()), unitSystem);
   const parsedTargetValid =
     parsedTargetRaw !== null && Number.isFinite(parsedTargetRaw)
       ? sanitizeTargetWeight(parsedTargetRaw)
       : null;
+
+  const handleToggleUnit = (nextUnit: "metric" | "imperial") => {
+    if (nextUnit === unitSystem) return;
+    if (Number.isFinite(parsedHeight) && parsedHeight > 0) {
+      if (nextUnit === "imperial") {
+        const fi = cmToFeetInches(parsedHeight);
+        setHeightFtStr(String(fi.feet));
+        setHeightInStr(String(fi.inches));
+      } else {
+        setHeightStr(String(round1(parsedHeight)));
+      }
+    }
+    if (Number.isFinite(parsedWeight) && parsedWeight > 0) {
+      setWeightStr(String(kgToDisplayWeight(parsedWeight, nextUnit)));
+    }
+    if (parsedTargetValid !== null) {
+      setTargetWeightStr(String(kgToDisplayWeight(parsedTargetValid, nextUnit)));
+    }
+    setUnitSystem(nextUnit);
+  };
 
   const targetHint = useMemo(
     () =>
@@ -404,7 +453,7 @@ export default function OnboardingScreen() {
           {step === 0 ? (
             <>
               <View style={styles.brandBadge}>
-                <Ionicons name="leaf" size={16} color={COLORS.accent} />
+                <Ionicons name="leaf" size={16} color={colors.accent} />
                 <Text style={styles.brandBadgeText}>{t("appTitle")}</Text>
               </View>
               <View style={styles.langPillWrap}>
@@ -455,7 +504,7 @@ export default function OnboardingScreen() {
                   pressed && styles.subtlePressed,
                 ]}
               >
-                <Ionicons name="chevron-back" size={20} color={COLORS.text} />
+                <Ionicons name="chevron-back" size={20} color={colors.text} />
               </Pressable>
 
               <View style={styles.progressCol}>
@@ -504,7 +553,7 @@ export default function OnboardingScreen() {
                   remainingKcal={1850}
                   percentRaw={72}
                   isOver={false}
-                  colorOverride={COLORS.accent}
+                  colorOverride={colors.accent}
                   label={t("dailyGoalLabel")}
                   unit={t("unitKcal")}
                   size={112}
@@ -539,7 +588,7 @@ export default function OnboardingScreen() {
                 ).map((item) => (
                   <View key={item.title} style={styles.bulletCard}>
                     <View style={styles.bulletIconWrap}>
-                      <Ionicons name={item.icon} size={20} color={COLORS.accent} />
+                      <Ionicons name={item.icon} size={20} color={colors.accent} />
                     </View>
                     <View style={styles.bulletTextCol}>
                       <Text style={styles.bulletTitle}>{t(item.title)}</Text>
@@ -578,7 +627,7 @@ export default function OnboardingScreen() {
                         <Ionicons
                           name={card.icon}
                           size={22}
-                          color={active ? "#FFFFFF" : COLORS.accent}
+                          color={active ? "#FFFFFF" : colors.accent}
                         />
                       </View>
                       <View style={styles.goalTextCol}>
@@ -595,7 +644,7 @@ export default function OnboardingScreen() {
                       <Ionicons
                         name={active ? "checkmark-circle" : "ellipse-outline"}
                         size={22}
-                        color={active ? COLORS.accent : COLORS.border}
+                        color={active ? colors.accent : colors.border}
                       />
                     </Pressable>
                   );
@@ -610,6 +659,32 @@ export default function OnboardingScreen() {
               <Text style={styles.stepSubtitle}>{t("obBodySubtitle")}</Text>
 
               <AppCard style={styles.formCard}>
+                <View style={styles.field}>
+                  <Text style={styles.label}>{t("prefsUnitsLabel")}</Text>
+                  <View style={styles.twoColRow}>
+                    {(
+                      [
+                        { key: "metric" as const, labelKey: "prefsUnitsMetric" as const },
+                        { key: "imperial" as const, labelKey: "prefsUnitsImperial" as const },
+                      ] as const
+                    ).map((opt) => {
+                      const active = unitSystem === opt.key;
+                      return (
+                        <Pressable
+                          key={opt.key}
+                          accessibilityRole="button"
+                          onPress={() => handleToggleUnit(opt.key)}
+                          style={[styles.sexBtn, active && styles.sexBtnActive]}
+                        >
+                          <Text style={[styles.sexBtnText, active && styles.sexBtnTextActive]}>
+                            {t(opt.labelKey)}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
                 <View style={styles.field}>
                   <Text style={styles.label}>{t("sexLabel")}</Text>
                   <View style={styles.twoColRow}>
@@ -654,30 +729,63 @@ export default function OnboardingScreen() {
                       }}
                       keyboardType="number-pad"
                       placeholder={t("agePlaceholder")}
-                      placeholderTextColor={COLORS.muted}
+                      placeholderTextColor={colors.muted}
                       style={styles.input}
                     />
                   </View>
 
                   <View style={[styles.field, styles.flexMin0]}>
-                    <Text style={styles.label}>{t("heightLabel")}</Text>
-                    <TextInput
-                      value={heightStr}
-                      onChangeText={(val) => {
-                        setHeightStr(val);
-                        if (bodyErrorKey) setBodyErrorKey("");
-                      }}
-                      keyboardType="decimal-pad"
-                      placeholder={t("heightPlaceholder")}
-                      placeholderTextColor={COLORS.muted}
-                      style={styles.input}
-                    />
+                    <Text style={styles.label}>
+                      {isImperial ? t("heightImperialLabel") : t("heightLabel")}
+                    </Text>
+                    {isImperial ? (
+                      <View style={styles.twoColRow}>
+                        <TextInput
+                          value={heightFtStr}
+                          onChangeText={(val) => {
+                            setHeightFtStr(val);
+                            if (bodyErrorKey) setBodyErrorKey("");
+                          }}
+                          keyboardType="number-pad"
+                          placeholder="ft"
+                          placeholderTextColor={colors.muted}
+                          style={[styles.input, styles.flexMin0]}
+                        />
+                        <TextInput
+                          value={heightInStr}
+                          onChangeText={(val) => {
+                            setHeightInStr(val);
+                            if (bodyErrorKey) setBodyErrorKey("");
+                          }}
+                          keyboardType="decimal-pad"
+                          placeholder="in"
+                          placeholderTextColor={colors.muted}
+                          style={[styles.input, styles.flexMin0]}
+                        />
+                      </View>
+                    ) : (
+                      <TextInput
+                        value={heightStr}
+                        onChangeText={(val) => {
+                          setHeightStr(val);
+                          if (bodyErrorKey) setBodyErrorKey("");
+                        }}
+                        keyboardType="decimal-pad"
+                        placeholder={t("heightPlaceholder")}
+                        placeholderTextColor={colors.muted}
+                        style={styles.input}
+                      />
+                    )}
                   </View>
                 </View>
 
                 <View style={styles.twoColRow}>
                   <View style={[styles.field, styles.flexMin0]}>
-                    <Text style={styles.label}>{t("weightLabel")}</Text>
+                    <Text style={styles.label}>
+                      {isImperial
+                        ? `${t("weightLabel").replace(/\(.*\)|（.*）/g, "").trim()} (lb)`
+                        : t("weightLabel")}
+                    </Text>
                     <TextInput
                       value={weightStr}
                       onChangeText={(val) => {
@@ -685,8 +793,8 @@ export default function OnboardingScreen() {
                         if (bodyErrorKey) setBodyErrorKey("");
                       }}
                       keyboardType="decimal-pad"
-                      placeholder={t("weightPlaceholder")}
-                      placeholderTextColor={COLORS.muted}
+                      placeholder={isImperial ? "e.g., 150" : t("weightPlaceholder")}
+                      placeholderTextColor={colors.muted}
                       style={styles.input}
                     />
                   </View>
@@ -694,7 +802,9 @@ export default function OnboardingScreen() {
                   {direction !== "maintain" ? (
                     <View style={[styles.field, styles.flexMin0]}>
                       <Text style={styles.label} numberOfLines={1}>
-                        {t("obTargetWeightOptional")}
+                        {isImperial
+                          ? `${t("obTargetWeightOptional").replace(/\(.*\)|（.*）/g, "").trim()} (lb)`
+                          : t("obTargetWeightOptional")}
                       </Text>
                       <TextInput
                         value={targetWeightStr}
@@ -703,8 +813,8 @@ export default function OnboardingScreen() {
                           if (bodyErrorKey) setBodyErrorKey("");
                         }}
                         keyboardType="decimal-pad"
-                        placeholder={t("weightPlaceholder")}
-                        placeholderTextColor={COLORS.muted}
+                        placeholder={isImperial ? "e.g., 140" : t("weightPlaceholder")}
+                        placeholderTextColor={colors.muted}
                         style={styles.input}
                       />
                     </View>
@@ -716,7 +826,7 @@ export default function OnboardingScreen() {
                     <Ionicons
                       name="information-circle-outline"
                       size={16}
-                      color={COLORS.warning}
+                      color={colors.warning}
                     />
                     <Text style={styles.hintBannerText}>
                       {t(
@@ -844,7 +954,7 @@ export default function OnboardingScreen() {
                       <Ionicons
                         name="water-outline"
                         size={16}
-                        color={WATER_COLORS.primary}
+                        color={theme.waterColors.primary}
                       />
                       <Text style={styles.prefTitle}>
                         {t("obWaterSuggestTitle")}
@@ -857,26 +967,28 @@ export default function OnboardingScreen() {
                   <View style={styles.stepperWrap}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="-250 ml"
-                      onPress={() => adjustWaterGoal(-WATER_STEP_ML)}
+                      accessibilityLabel={isImperial ? "-8 oz" : "-250 ml"}
+                      onPress={() => adjustWaterGoal(-waterStepMl)}
                       style={({ pressed }) => [
                         styles.stepCircleBtn,
                         pressed && styles.subtlePressed,
                       ]}
                     >
-                      <Ionicons name="remove" size={16} color={COLORS.text} />
+                      <Ionicons name="remove" size={16} color={colors.text} />
                     </Pressable>
-                    <Text style={styles.waterValText}>{waterGoalMl} ml</Text>
+                    <Text style={styles.waterValText}>
+                      {formatWaterCompact(waterGoalMl, unitSystem)}
+                    </Text>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="+250 ml"
-                      onPress={() => adjustWaterGoal(WATER_STEP_ML)}
+                      accessibilityLabel={isImperial ? "+8 oz" : "+250 ml"}
+                      onPress={() => adjustWaterGoal(waterStepMl)}
                       style={({ pressed }) => [
                         styles.stepCircleBtn,
                         pressed && styles.subtlePressed,
                       ]}
                     >
-                      <Ionicons name="add" size={16} color={COLORS.text} />
+                      <Ionicons name="add" size={16} color={colors.text} />
                     </Pressable>
                   </View>
                 </View>
@@ -889,7 +1001,7 @@ export default function OnboardingScreen() {
                       <Ionicons
                         name="barbell-outline"
                         size={16}
-                        color={COLORS.infoText}
+                        color={colors.infoText}
                       />
                       <Text style={styles.prefTitle}>
                         {t("obTrainingTodayLabel")}
@@ -924,7 +1036,7 @@ export default function OnboardingScreen() {
           {step === 4 ? (
             isCalculating ? (
               <View style={styles.calcWrap}>
-                <ActivityIndicator size="large" color={COLORS.accent} />
+                <ActivityIndicator size="large" color={colors.accent} />
                 <Text style={styles.calcText}>{t("obCalculatingText")}</Text>
               </View>
             ) : (
@@ -939,7 +1051,7 @@ export default function OnboardingScreen() {
                         remainingKcal={planPreview.targetCalories}
                         percentRaw={100}
                         isOver={false}
-                        colorOverride={COLORS.accent}
+                        colorOverride={colors.accent}
                         label={t("dailyGoalLabel")}
                         unit={t("unitKcal")}
                         size={142}
@@ -988,7 +1100,7 @@ export default function OnboardingScreen() {
                         <Ionicons
                           name="shield-checkmark-outline"
                           size={15}
-                          color={COLORS.warning}
+                          color={colors.warning}
                         />
                         <Text style={styles.safetyPillText}>
                           {t("planSafetyNote", {
@@ -1003,13 +1115,13 @@ export default function OnboardingScreen() {
                         <View
                           style={[
                             styles.macroTile,
-                            { backgroundColor: MACRO_COLORS.protein.bg },
+                            { backgroundColor: theme.macroColors.protein.bg },
                           ]}
                         >
                           <Text
                             style={[
                               styles.macroLabel,
-                              { color: MACRO_COLORS.protein.text },
+                              { color: theme.macroColors.protein.text },
                             ]}
                           >
                             {t("macroProteinShort")}
@@ -1017,7 +1129,7 @@ export default function OnboardingScreen() {
                           <Text
                             style={[
                               styles.macroGrams,
-                              { color: MACRO_COLORS.protein.text },
+                              { color: theme.macroColors.protein.text },
                             ]}
                           >
                             {planPreview.macroTargets.proteinG}g
@@ -1027,13 +1139,13 @@ export default function OnboardingScreen() {
                         <View
                           style={[
                             styles.macroTile,
-                            { backgroundColor: MACRO_COLORS.carbs.bg },
+                            { backgroundColor: theme.macroColors.carbs.bg },
                           ]}
                         >
                           <Text
                             style={[
                               styles.macroLabel,
-                              { color: MACRO_COLORS.carbs.text },
+                              { color: theme.macroColors.carbs.text },
                             ]}
                           >
                             {t("macroCarbsShort")}
@@ -1041,7 +1153,7 @@ export default function OnboardingScreen() {
                           <Text
                             style={[
                               styles.macroGrams,
-                              { color: MACRO_COLORS.carbs.text },
+                              { color: theme.macroColors.carbs.text },
                             ]}
                           >
                             {planPreview.macroTargets.carbsG}g
@@ -1051,13 +1163,13 @@ export default function OnboardingScreen() {
                         <View
                           style={[
                             styles.macroTile,
-                            { backgroundColor: MACRO_COLORS.fat.bg },
+                            { backgroundColor: theme.macroColors.fat.bg },
                           ]}
                         >
                           <Text
                             style={[
                               styles.macroLabel,
-                              { color: MACRO_COLORS.fat.text },
+                              { color: theme.macroColors.fat.text },
                             ]}
                           >
                             {t("macroFatShort")}
@@ -1065,7 +1177,7 @@ export default function OnboardingScreen() {
                           <Text
                             style={[
                               styles.macroGrams,
-                              { color: MACRO_COLORS.fat.text },
+                              { color: theme.macroColors.fat.text },
                             ]}
                           >
                             {planPreview.macroTargets.fatG}g
@@ -1080,17 +1192,17 @@ export default function OnboardingScreen() {
                         <Ionicons
                           name="water-outline"
                           size={13}
-                          color={WATER_COLORS.primary}
+                          color={theme.waterColors.primary}
                         />
                         <Text style={styles.nutrientChipText}>
-                          {t("obRevealWaterChip", { ml: waterGoalMl })}
+                          {formatWaterCompact(waterGoalMl, unitSystem)}
                         </Text>
                       </View>
                       <View style={styles.nutrientChip}>
                         <Ionicons
                           name="nutrition-outline"
                           size={13}
-                          color={COLORS.accent}
+                          color={colors.accent}
                         />
                         <Text style={styles.nutrientChipText}>
                           {t("obRevealFiberChip", { g: DEFAULT_FIBER_TARGET_G })}
@@ -1100,7 +1212,7 @@ export default function OnboardingScreen() {
                         <Ionicons
                           name="sparkles-outline"
                           size={13}
-                          color={COLORS.muted}
+                          color={colors.muted}
                         />
                         <Text style={styles.nutrientChipText}>
                           {t("obRevealSodiumChip", { mg: WHO_SODIUM_LIMIT_MG })}
@@ -1116,11 +1228,12 @@ export default function OnboardingScreen() {
                         <Ionicons
                           name="calendar-outline"
                           size={16}
-                          color={COLORS.accent}
+                          color={colors.accent}
                         />
                         <Text style={styles.etaText}>
-                          {t("obRevealEtaText", {
-                            target: parsedTargetValid.toFixed(1),
+                          {t("obRevealEtaTextUnit", {
+                            target: kgToDisplayWeight(parsedTargetValid, unitSystem).toFixed(1),
+                            unit: weightUnit,
                             date: formatProjectedDate(
                               goalProjection.projectedDate,
                               language
@@ -1251,7 +1364,7 @@ export default function OnboardingScreen() {
                     <Ionicons
                       name="cloud-upload-outline"
                       size={16}
-                      color={COLORS.accent}
+                      color={colors.accent}
                     />
                     <Text style={styles.secondaryOutlineText}>
                       {t("obBackupAccountButton")}
@@ -1287,7 +1400,7 @@ export default function OnboardingScreen() {
                 if (authError) setAuthError("");
               }}
               placeholder={t("cloudEmailPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="email-address"
@@ -1303,7 +1416,7 @@ export default function OnboardingScreen() {
                 if (authError) setAuthError("");
               }}
               placeholder={t("cloudPasswordPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               autoCapitalize="none"
               autoCorrect={false}
               secureTextEntry
@@ -1344,13 +1457,13 @@ export default function OnboardingScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   topChrome: {
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
     paddingHorizontal: 16,
     paddingBottom: 8,
   },
@@ -1372,13 +1485,13 @@ const styles = StyleSheet.create({
   brandBadgeText: {
     fontSize: 15,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
   },
   langPillWrap: {
     flexDirection: "row",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.pill,
     padding: 2,
     gap: 2,
@@ -1389,23 +1502,23 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
   },
   langPillBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   langPillText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   langPillTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1417,19 +1530,19 @@ const styles = StyleSheet.create({
   stepCounter: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
   },
   progressTrack: {
     height: 6,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     overflow: "hidden",
   },
   progressFill: {
     height: "100%",
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   skipTopBtn: {
     minWidth: 44,
@@ -1442,7 +1555,7 @@ const styles = StyleSheet.create({
   skipTopText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   skipPlaceholder: {
     width: 44,
@@ -1474,9 +1587,9 @@ const styles = StyleSheet.create({
     alignSelf: "center",
     padding: 12,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   heroTextBlock: {
     gap: 8,
@@ -1485,13 +1598,13 @@ const styles = StyleSheet.create({
   heroTitle: {
     fontSize: 24,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
     textAlign: "center",
     lineHeight: 31,
   },
   heroSubtitle: {
     fontSize: 14,
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 20,
     paddingHorizontal: 8,
@@ -1506,14 +1619,14 @@ const styles = StyleSheet.create({
     padding: 13,
     borderRadius: RADII.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   bulletIconWrap: {
     width: 38,
     height: 38,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1524,11 +1637,11 @@ const styles = StyleSheet.create({
   bulletTitle: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   bulletDesc: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 17,
   },
   stepSection: {
@@ -1538,11 +1651,11 @@ const styles = StyleSheet.create({
   stepTitle: {
     fontSize: 22,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
   },
   stepSubtitle: {
     fontSize: 13,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 19,
     marginTop: -6,
   },
@@ -1557,23 +1670,23 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: RADII.lg,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   goalCardActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
   },
   goalIconWrap: {
     width: 42,
     height: 42,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   goalIconWrapActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   goalTextCol: {
     flex: 1,
@@ -1582,14 +1695,14 @@ const styles = StyleSheet.create({
   goalTitle: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   goalTitleActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   goalDesc: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 17,
   },
   formCard: {
@@ -1606,11 +1719,11 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   microHint: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 15,
   },
   twoColRow: {
@@ -1622,34 +1735,34 @@ const styles = StyleSheet.create({
     minHeight: 42,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   sexBtnActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
   },
   sexBtnText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   sexBtnTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
     fontWeight: "700",
   },
   input: {
     minHeight: 44,
     minWidth: 0,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 12,
     fontSize: 15,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   hintBanner: {
     flexDirection: "row",
@@ -1658,13 +1771,13 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
   },
   hintBannerText: {
     flex: 1,
     fontSize: 12,
-    color: "#92400E",
+    color: colors.warningStrongText,
     lineHeight: 16,
   },
   switchGoalBtn: {
@@ -1673,17 +1786,17 @@ const styles = StyleSheet.create({
     borderRadius: RADII.pill,
     borderWidth: 1,
     borderColor: "#F59E0B",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.onAccent,
   },
   switchGoalText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#B45309",
+    color: colors.warningText,
   },
   errorText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.danger,
+    color: colors.danger,
   },
   activityList: {
     gap: 8,
@@ -1697,42 +1810,42 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
   },
   activityRowActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
   },
   activityRowText: {
     flex: 1,
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   activityRowTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
     fontWeight: "700",
   },
   multiplierBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   multiplierBadgeActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   multiplierText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   multiplierTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   subBlock: {
     gap: 6,
@@ -1741,32 +1854,32 @@ const styles = StyleSheet.create({
   subBlockLabel: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   paceCard: {
     flex: 1,
     padding: 11,
     borderRadius: RADII.md,
     borderWidth: 1.5,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     gap: 4,
   },
   paceCardActive: {
-    borderColor: COLORS.accent,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
   },
   paceTitle: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   paceTitleActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   paceDesc: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 15,
   },
   prefCard: {
@@ -1791,11 +1904,11 @@ const styles = StyleSheet.create({
   prefTitle: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   prefDesc: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 15,
   },
   stepperWrap: {
@@ -1808,8 +1921,8 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -1818,11 +1931,11 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 12,
     fontWeight: "800",
-    color: WATER_COLORS.primary,
+    color: waterColors.primary,
   },
   trainingDivider: {
     height: 1,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
   },
   trainingRow: {
     flexDirection: "row",
@@ -1835,20 +1948,20 @@ const styles = StyleSheet.create({
     height: 28,
     borderRadius: RADII.pill,
     padding: 3,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     justifyContent: "center",
   },
   toggleTrackActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   toggleThumb: {
     width: 20,
     height: 20,
     borderRadius: RADII.pill,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.onAccent,
     alignSelf: "flex-start",
   },
   toggleThumbActive: {
@@ -1863,7 +1976,7 @@ const styles = StyleSheet.create({
   calcText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     paddingHorizontal: 16,
   },
@@ -1884,25 +1997,25 @@ const styles = StyleSheet.create({
     padding: 9,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     gap: 2,
     alignItems: "center",
   },
   revealMetricLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
   },
   revealMetricValue: {
     fontSize: 12,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
     textAlign: "center",
   },
   offsetAccent: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   safetyPill: {
     flexDirection: "row",
@@ -1912,13 +2025,13 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
   },
   safetyPillText: {
     flex: 1,
     fontSize: 12,
-    color: "#92400E",
+    color: colors.warningStrongText,
     lineHeight: 16,
   },
   macroRow: {
@@ -1944,7 +2057,7 @@ const styles = StyleSheet.create({
   macroPct: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   nutrientsChipsRow: {
     flexDirection: "row",
@@ -1960,13 +2073,13 @@ const styles = StyleSheet.create({
     paddingVertical: 5,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   nutrientChipText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   etaBanner: {
     flexDirection: "row",
@@ -1976,26 +2089,26 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   etaText: {
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
     lineHeight: 17,
   },
   adaptiveNote: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     lineHeight: 16,
   },
   footer: {
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
     paddingHorizontal: 16,
     paddingTop: 10,
   },
@@ -2008,18 +2121,18 @@ const styles = StyleSheet.create({
   primaryBtn: {
     minHeight: 48,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
     paddingHorizontal: 16,
   },
   primaryBtnPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryBtnText: {
     fontSize: 15,
     fontWeight: "800",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   btnDisabled: {
     opacity: 0.65,
@@ -2032,7 +2145,7 @@ const styles = StyleSheet.create({
   textLinkLabel: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   accountLinkBtn: {
     minHeight: 32,
@@ -2042,14 +2155,14 @@ const styles = StyleSheet.create({
   accountLinkText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   secondaryOutlineBtn: {
     minHeight: 42,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
@@ -2058,7 +2171,7 @@ const styles = StyleSheet.create({
   secondaryOutlineText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   authStack: {
     gap: 12,
@@ -2068,14 +2181,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
   },
   authNoticeText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
     lineHeight: 17,
   },
 });

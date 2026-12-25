@@ -43,6 +43,9 @@ const KNOWN_STATE_KEYS = [
   "favoriteFoods",
   "profile",
   "plannedGoalType",
+  "unitSystem",
+  "themeMode",
+  "lastAdaptiveCheckInDate",
   "hasCompletedOnboarding",
 ];
 

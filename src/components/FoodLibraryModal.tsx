@@ -13,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { confirmAction } from "../lib/confirm";
 import { MEAL_CATEGORIES, type CustomFoodItem, type MealCategory } from "../types/tracker";
@@ -86,6 +87,8 @@ export function FoodLibraryModal({
   onQuickAddFood,
 }: FoodLibraryModalProps) {
   const { language, state, deleteCustomFood, getCategoryLabel, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState<LibraryGroupFilter>("All");
@@ -209,26 +212,26 @@ export function FoodLibraryModal({
                   accessibilityLabel={t("cancelButton")}
                   style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
                 >
-                  <Ionicons name="close" size={20} color={COLORS.text} />
+                  <Ionicons name="close" size={20} color={colors.text} />
                 </Pressable>
               </View>
             </View>
 
             <View style={styles.searchWrap}>
-              <Ionicons name="search-outline" size={18} color={COLORS.muted} />
+              <Ionicons name="search-outline" size={18} color={colors.muted} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
                 placeholder={t("foodLibrarySearchPlaceholderCn", {
                   count: STARTER_FOOD_LIBRARY.length + state.customFoods.length,
                 })}
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 autoCorrect={false}
                 style={styles.searchInput}
               />
               {query.length > 0 ? (
                 <Pressable onPress={() => setQuery("")} accessibilityRole="button">
-                  <Ionicons name="close-circle" size={18} color={COLORS.muted} />
+                  <Ionicons name="close-circle" size={18} color={colors.muted} />
                 </Pressable>
               ) : null}
             </View>
@@ -352,7 +355,7 @@ export function FoodLibraryModal({
                   onChangeText={setCustomGramsInput}
                   keyboardType="numeric"
                   placeholder="100"
-                  placeholderTextColor={COLORS.muted}
+                  placeholderTextColor={colors.muted}
                   accessibilityLabel={t("foodPortionCustomLabel")}
                   style={styles.customGramInput}
                 />
@@ -505,7 +508,7 @@ export function FoodLibraryModal({
                           })}
                           style={styles.editBtn}
                         >
-                          <Ionicons name="create-outline" size={16} color={COLORS.accent} />
+                          <Ionicons name="create-outline" size={16} color={colors.accent} />
                         </Pressable>
                         <Pressable
                           onPress={() => {
@@ -525,7 +528,7 @@ export function FoodLibraryModal({
                           })}
                           style={styles.deleteBtn}
                         >
-                          <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                          <Ionicons name="trash-outline" size={16} color={colors.danger} />
                         </Pressable>
                       </>
                     ) : null}
@@ -538,7 +541,7 @@ export function FoodLibraryModal({
                       accessibilityLabel={t("foodLibraryQuickAddAria", { name: scaled.name })}
                       style={({ pressed }) => [styles.addBtn, pressed && styles.addBtnPressed]}
                     >
-                      <Ionicons name="add" size={22} color={COLORS.accent} />
+                      <Ionicons name="add" size={22} color={colors.accent} />
                     </Pressable>
                   </View>
                 </View>
@@ -562,21 +565,21 @@ export function FoodLibraryModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
   },
   sheet: {
     height: "88%",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 16,
     gap: 8,
     borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -598,24 +601,24 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   newCustomBtnText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     fontWeight: "500",
   },
   closeBtn: {
@@ -623,13 +626,13 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   closeBtnPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   searchWrap: {
     flexDirection: "row",
@@ -639,13 +642,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   searchInput: {
     flex: 1,
     fontSize: 14,
-    color: COLORS.text,
+    color: colors.text,
     paddingVertical: 6,
   },
   filterScroll: {
@@ -660,22 +663,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   filterChipActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   filterChipText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   filterChipTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   targetCatRow: {
     flexDirection: "row",
@@ -686,7 +689,7 @@ const styles = StyleSheet.create({
   targetCatLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
     marginRight: 2,
   },
   targetCatChip: {
@@ -694,22 +697,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   targetCatChipActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   targetCatChipText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   targetCatChipTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
     fontWeight: "700",
   },
   portionRow: {
@@ -730,30 +733,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   portionChipActive: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
+    backgroundColor: colors.infoBg,
+    borderColor: colors.infoBorder,
   },
   portionChipText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   portionChipTextActive: {
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   customGramWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     borderWidth: 1,
-    borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.infoBg,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
     borderRadius: RADII.md,
     paddingHorizontal: 8,
     minHeight: 30,
@@ -762,14 +765,14 @@ const styles = StyleSheet.create({
     width: 48,
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.infoText,
+    color: colors.infoText,
     paddingVertical: 2,
     textAlign: "right",
   },
   customGramUnit: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   list: {
     flex: 1,
@@ -780,7 +783,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 14,
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     paddingVertical: 28,
   },
@@ -790,8 +793,8 @@ const styles = StyleSheet.create({
     gap: 8,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     padding: 8,
   },
   rowMain: {
@@ -802,7 +805,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
   },
   rowMainPressed: {
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   rowTop: {
     flexDirection: "row",
@@ -813,54 +816,54 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   stateBadge: {
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   stateBadgeText: {
     fontSize: 9,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   sourceBadge: {
     paddingHorizontal: 5,
     paddingVertical: 1,
     borderRadius: RADII.sm,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.warningBorder,
   },
   sourceCfct: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   sourceUsda: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
+    backgroundColor: colors.infoBg,
+    borderColor: colors.infoBorder,
   },
   sourceCustom: {
-    backgroundColor: "#F5F3FF",
-    borderColor: "#DDD6FE",
+    backgroundColor: colors.purpleBg,
+    borderColor: colors.purpleBorder,
   },
   sourceBadgeText: {
     fontSize: 9,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warningStrongText,
   },
   sourceCfctText: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   sourceUsdaText: {
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   sourceCustomText: {
-    color: "#6D28D9",
+    color: colors.purpleText,
   },
   giPill: {
     paddingHorizontal: 6,
@@ -869,29 +872,29 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   giLow: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   giMedium: {
-    backgroundColor: "#FFFBEB",
-    borderColor: "#FDE68A",
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
   },
   giHigh: {
-    backgroundColor: COLORS.dangerBg,
-    borderColor: COLORS.dangerBorder,
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.dangerBorder,
   },
   giText: {
     fontSize: 10,
     fontWeight: "700",
   },
   giLowText: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   giMediumText: {
-    color: "#B45309",
+    color: colors.warningText,
   },
   giHighText: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   rowActions: {
     flexDirection: "row",
@@ -903,8 +906,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -913,20 +916,20 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   itemMeta: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   itemMacros: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   macroBadgeRow: {
     flexDirection: "row",
@@ -938,45 +941,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   densityHigh: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   densityGood: {
-    backgroundColor: MACRO_COLORS.protein.bg,
-    borderColor: COLORS.infoBorder,
+    backgroundColor: macroColors.protein.bg,
+    borderColor: colors.infoBorder,
   },
   densityText: {
     fontSize: 10,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   densityHighText: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   densityGoodText: {
-    color: MACRO_COLORS.protein.text,
+    color: macroColors.protein.text,
   },
   addBtn: {
     width: 38,
     height: 38,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   addBtnPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   sourceFooter: {
     fontSize: 10,
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     paddingTop: 2,
   },

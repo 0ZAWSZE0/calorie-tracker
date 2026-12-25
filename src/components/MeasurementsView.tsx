@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { confirmAction } from "../lib/confirm";
 import { isValidISODate } from "../lib/date";
@@ -12,23 +13,33 @@ import {
   summarizeMeasurements,
   type MeasurementFieldKey,
 } from "../lib/measurements";
+import {
+  cmToDisplayLength,
+  displayLengthToCm,
+  getLengthUnitLabel,
+} from "../lib/units";
 import { AppCard } from "./AppCard";
+import { DatePickerModal } from "./DatePickerModal";
 
-const FIELD_META: Record<
-  MeasurementFieldKey,
-  { labelKey: TranslationKey; unit: string; shortKey: TranslationKey }
-> = {
-  waistCm: { labelKey: "bodyWaistLabel", unit: "cm", shortKey: "bodyWaistLabel" },
-  hipCm: { labelKey: "bodyHipLabel", unit: "cm", shortKey: "bodyHipLabel" },
-  chestCm: { labelKey: "bodyChestLabel", unit: "cm", shortKey: "bodyChestLabel" },
-  thighCm: { labelKey: "bodyThighLabel", unit: "cm", shortKey: "bodyThighLabel" },
-  armCm: { labelKey: "bodyArmLabel", unit: "cm", shortKey: "bodyArmLabel" },
-  bodyFatPct: { labelKey: "bodyFatLabel", unit: "%", shortKey: "bodyFatLabel" },
+const FIELD_SHORT_KEYS: Record<MeasurementFieldKey, TranslationKey> = {
+  waistCm: "bodyWaistShort",
+  hipCm: "bodyHipShort",
+  chestCm: "bodyChestShort",
+  thighCm: "bodyThighShort",
+  armCm: "bodyArmShort",
+  bodyFatPct: "bodyFatLabel",
 };
 
 export function MeasurementsView() {
-  const { state, selectedDate, upsertMeasurement, deleteMeasurement, t } = useTracker();
+  const { state, todayISO, selectedDate, upsertMeasurement, deleteMeasurement, t } =
+    useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
+  const unitSystem = state.unitSystem;
+  const lenUnit = getLengthUnitLabel(unitSystem);
+
   const [dateInput, setDateInput] = useState(selectedDate);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [values, setValues] = useState<Record<MeasurementFieldKey, string>>({
     waistCm: "",
     hipCm: "",
@@ -41,16 +52,25 @@ export function MeasurementsView() {
 
   useEffect(() => {
     setDateInput(selectedDate);
-    const existing = state.measurementsByDate[selectedDate];
+  }, [selectedDate]);
+
+  useEffect(() => {
+    const existing = state.measurementsByDate[dateInput];
+    const fmt = (key: MeasurementFieldKey, val: number | undefined): string => {
+      if (typeof val !== "number") return "";
+      return key === "bodyFatPct"
+        ? String(val)
+        : String(cmToDisplayLength(val, unitSystem));
+    };
     setValues({
-      waistCm: existing?.waistCm !== undefined ? String(existing.waistCm) : "",
-      hipCm: existing?.hipCm !== undefined ? String(existing.hipCm) : "",
-      chestCm: existing?.chestCm !== undefined ? String(existing.chestCm) : "",
-      thighCm: existing?.thighCm !== undefined ? String(existing.thighCm) : "",
-      armCm: existing?.armCm !== undefined ? String(existing.armCm) : "",
-      bodyFatPct: existing?.bodyFatPct !== undefined ? String(existing.bodyFatPct) : "",
+      waistCm: fmt("waistCm", existing?.waistCm),
+      hipCm: fmt("hipCm", existing?.hipCm),
+      chestCm: fmt("chestCm", existing?.chestCm),
+      thighCm: fmt("thighCm", existing?.thighCm),
+      armCm: fmt("armCm", existing?.armCm),
+      bodyFatPct: fmt("bodyFatPct", existing?.bodyFatPct),
     });
-  }, [selectedDate, state.measurementsByDate]);
+  }, [dateInput, state.measurementsByDate, unitSystem]);
 
   const summary = useMemo(
     () => summarizeMeasurements(state.measurementsByDate),
@@ -74,7 +94,8 @@ export function MeasurementsView() {
       if (!txt) continue;
       const num = Number(txt);
       if (Number.isFinite(num)) {
-        raw[key] = num;
+        raw[key] =
+          key === "bodyFatPct" ? num : displayLengthToCm(num, unitSystem);
       }
     }
     const clean = sanitizeMeasurementEntry(raw);
@@ -94,27 +115,39 @@ export function MeasurementsView() {
 
         <View style={styles.summaryGrid}>
           {summary.map((row) => {
-            const meta = FIELD_META[row.key];
+            const unit = row.key === "bodyFatPct" ? "%" : lenUnit;
+            const latestDisplay =
+              row.latest === null
+                ? null
+                : row.key === "bodyFatPct"
+                  ? row.latest
+                  : cmToDisplayLength(row.latest, unitSystem);
+            const deltaDisplay =
+              row.deltaFromFirst === null
+                ? null
+                : row.key === "bodyFatPct"
+                  ? row.deltaFromFirst
+                  : cmToDisplayLength(row.deltaFromFirst, unitSystem);
             const deltaText =
-              row.deltaFromFirst !== null
-                ? `${row.deltaFromFirst > 0 ? "+" : ""}${row.deltaFromFirst.toFixed(1)}`
+              deltaDisplay !== null
+                ? `${deltaDisplay > 0 ? "+" : ""}${deltaDisplay.toFixed(1)}`
                 : null;
             return (
               <View key={row.key} style={styles.summaryTile}>
                 <Text style={styles.tileLabel} numberOfLines={1}>
-                  {t(meta.shortKey)}
+                  {t(FIELD_SHORT_KEYS[row.key])} ({unit})
                 </Text>
                 <Text style={styles.tileVal}>
-                  {row.latest !== null ? `${row.latest.toFixed(1)} ${meta.unit}` : "--"}
+                  {latestDisplay !== null ? `${latestDisplay.toFixed(1)} ${unit}` : "--"}
                 </Text>
                 {deltaText ? (
                   <Text
                     style={[
                       styles.tileDelta,
-                      row.deltaFromFirst !== null && row.deltaFromFirst < 0 && styles.deltaGood,
+                      deltaDisplay !== null && deltaDisplay < 0 && styles.deltaGood,
                     ]}
                   >
-                    {deltaText} {meta.unit}
+                    {deltaText} {unit}
                   </Text>
                 ) : null}
               </View>
@@ -127,24 +160,26 @@ export function MeasurementsView() {
         <Text style={styles.heading}>{t("bodySaveButton")}</Text>
         <View style={styles.field}>
           <Text style={styles.label}>{t("weightDateLabel")}</Text>
-          <TextInput
-            value={dateInput}
-            onChangeText={(val) => {
-              setDateInput(val);
-              if (errorKey) setErrorKey("");
-            }}
-            placeholder="YYYY-MM-DD"
-            placeholderTextColor={COLORS.muted}
-            style={styles.input}
-          />
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setPickerOpen(true)}
+            style={({ pressed }) => [styles.dateBtn, pressed && styles.dateBtnPressed]}
+          >
+            <Ionicons name="calendar-outline" size={16} color={colors.accent} />
+            <Text style={styles.dateBtnText}>{dateInput}</Text>
+          </Pressable>
         </View>
 
         <View style={styles.inputGrid}>
           {MEASUREMENT_FIELDS.map((key) => {
-            const meta = FIELD_META[key];
+            const unit = key === "bodyFatPct" ? "%" : lenUnit;
+            const fieldLabel =
+              key === "bodyFatPct"
+                ? t("bodyFatLabel")
+                : `${t(FIELD_SHORT_KEYS[key])} (${unit})`;
             return (
               <View key={key} style={styles.inputCol}>
-                <Text style={styles.label}>{t(meta.labelKey)}</Text>
+                <Text style={styles.label}>{fieldLabel}</Text>
                 <TextInput
                   value={values[key]}
                   onChangeText={(val) => {
@@ -153,7 +188,7 @@ export function MeasurementsView() {
                   }}
                   keyboardType="decimal-pad"
                   placeholder="--"
-                  placeholderTextColor={COLORS.muted}
+                  placeholderTextColor={colors.muted}
                   style={styles.input}
                 />
               </View>
@@ -184,17 +219,26 @@ export function MeasurementsView() {
               for (const key of MEASUREMENT_FIELDS) {
                 const v = entry[key];
                 if (typeof v === "number") {
-                  parts.push(`${t(FIELD_META[key].labelKey).split(" ")[0]} ${v}`);
+                  const shown =
+                    key === "bodyFatPct" ? `${v}%` : `${cmToDisplayLength(v, unitSystem)} ${lenUnit}`;
+                  parts.push(`${t(FIELD_SHORT_KEYS[key]).split(" ")[0]} ${shown}`);
                 }
               }
               return (
                 <View key={date} style={styles.historyRow}>
-                  <View style={styles.historyTextCol}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      setDateInput(date);
+                      setErrorKey("");
+                    }}
+                    style={styles.historyTextCol}
+                  >
                     <Text style={styles.historyDate}>{date}</Text>
                     <Text style={styles.historyVals} numberOfLines={2}>
                       {parts.join(" · ")}
                     </Text>
-                  </View>
+                  </Pressable>
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t("bodyDeleteAria", { date })}
@@ -211,7 +255,7 @@ export function MeasurementsView() {
                     }}
                     style={styles.deleteBtn}
                   >
-                    <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                    <Ionicons name="trash-outline" size={16} color={colors.danger} />
                   </Pressable>
                 </View>
               );
@@ -219,148 +263,180 @@ export function MeasurementsView() {
           </View>
         )}
       </AppCard>
+
+      <DatePickerModal
+        visible={pickerOpen}
+        selectedDate={dateInput}
+        maxDate={todayISO}
+        title={t("weightDateLabel")}
+        onSelect={(d) => {
+          setDateInput(d);
+          setErrorKey("");
+        }}
+        onClose={() => setPickerOpen(false)}
+      />
     </>
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    paddingVertical: 11,
-    gap: 8,
-  },
-  heading: {
-    fontSize: 15,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  subtitle: {
-    fontSize: 12,
-    color: COLORS.muted,
-    lineHeight: 16,
-  },
-  summaryGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  summaryTile: {
-    width: "31.5%",
-    flexGrow: 1,
-    minWidth: 96,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    gap: 2,
-  },
-  tileLabel: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  tileVal: {
-    fontSize: 13,
-    fontWeight: "800",
-    color: COLORS.text,
-  },
-  tileDelta: {
-    fontSize: 10,
-    fontWeight: "700",
-    color: COLORS.muted,
-  },
-  deltaGood: {
-    color: COLORS.accent,
-  },
-  field: {
-    gap: 4,
-  },
-  inputGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    gap: 8,
-  },
-  inputCol: {
-    width: "48%",
-    flexGrow: 1,
-    gap: 4,
-  },
-  label: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  input: {
-    minHeight: 40,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    paddingHorizontal: 10,
-    fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
-  },
-  primaryBtn: {
-    minHeight: 42,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
-    justifyContent: "center",
-    alignItems: "center",
-    marginTop: 2,
-  },
-  primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
-  },
-  primaryText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  errorText: {
-    fontSize: 12,
-    color: COLORS.danger,
-  },
-  emptyText: {
-    fontSize: 13,
-    color: COLORS.muted,
-  },
-  historyList: {
-    gap: 6,
-  },
-  historyRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: RADII.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-  },
-  historyTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  historyDate: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  historyVals: {
-    fontSize: 11,
-    color: COLORS.muted,
-  },
-  deleteBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: RADII.sm,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    card: {
+      paddingVertical: 11,
+      gap: 8,
+    },
+    heading: {
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    subtitle: {
+      fontSize: 12,
+      color: colors.muted,
+      lineHeight: 16,
+    },
+    summaryGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    summaryTile: {
+      width: "31.5%",
+      flexGrow: 1,
+      minWidth: 96,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      paddingVertical: 8,
+      paddingHorizontal: 8,
+      gap: 2,
+    },
+    tileLabel: {
+      fontSize: 10,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    tileVal: {
+      fontSize: 13,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    tileDelta: {
+      fontSize: 10,
+      fontWeight: "700",
+      color: colors.muted,
+    },
+    deltaGood: {
+      color: colors.accent,
+    },
+    field: {
+      gap: 4,
+    },
+    dateBtn: {
+      minHeight: 42,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      paddingHorizontal: 12,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
+      backgroundColor: colors.surfaceMuted,
+    },
+    dateBtnPressed: {
+      backgroundColor: colors.pressedBg,
+    },
+    dateBtnText: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    inputGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    inputCol: {
+      width: "48%",
+      flexGrow: 1,
+      gap: 4,
+    },
+    label: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    input: {
+      minHeight: 40,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      paddingHorizontal: 10,
+      fontSize: 14,
+      color: colors.text,
+      backgroundColor: colors.surface,
+    },
+    primaryBtn: {
+      minHeight: 42,
+      borderRadius: RADII.md,
+      backgroundColor: colors.accent,
+      justifyContent: "center",
+      alignItems: "center",
+      marginTop: 2,
+    },
+    primaryPressed: {
+      backgroundColor: colors.accentPressed,
+    },
+    primaryText: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.onAccent,
+    },
+    errorText: {
+      fontSize: 12,
+      color: colors.danger,
+    },
+    emptyText: {
+      fontSize: 13,
+      color: colors.muted,
+    },
+    historyList: {
+      gap: 6,
+    },
+    historyRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 8,
+      borderRadius: RADII.md,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+    },
+    historyTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    historyDate: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    historyVals: {
+      fontSize: 11,
+      color: colors.muted,
+    },
+    deleteBtn: {
+      width: 32,
+      height: 32,
+      borderRadius: RADII.sm,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surface,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+  });

@@ -1,9 +1,11 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { estimateAdaptiveTdee } from "../lib/adaptiveTdee";
+import { getWeightUnitLabel, kgToDisplayWeight } from "../lib/units";
 import { getLatestWeightKg } from "../lib/weight";
 import { AppCard } from "./AppCard";
 
@@ -13,6 +15,8 @@ interface AdaptiveTdeeCardProps {
 
 export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
   const { state, todayISO, applyAdaptiveGoal, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [appliedKcal, setAppliedKcal] = useState<number | null>(null);
 
   const currentWeightKg = useMemo(
@@ -53,18 +57,22 @@ export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
 
   const confidenceStyle =
     result.confidence === "high"
-      ? { bg: COLORS.accentSoft, border: COLORS.accentBorder, text: COLORS.accent }
+      ? { bg: colors.accentSoft, border: colors.accentBorder, text: colors.accent }
       : result.confidence === "medium"
-        ? { bg: COLORS.infoBg, border: COLORS.infoBorder, text: COLORS.infoText }
-        : { bg: "#FFFBEB", border: "#FDE68A", text: COLORS.warning };
+        ? { bg: colors.infoBg, border: colors.infoBorder, text: colors.infoText }
+        : { bg: colors.warningBg, border: colors.warningBorder, text: colors.warningText };
 
   const unitKcal = t("unitKcal");
+  const weightUnit = getWeightUnitLabel(state.unitSystem, t("unitKg"));
+  const displayDelta = kgToDisplayWeight(result.trendWeightDeltaKg ?? 0, state.unitSystem);
+  const mealPct = Math.min(100, Math.round((Math.min(7, result.loggedDays) / 7) * 100));
+  const weightPct = Math.min(100, Math.round((Math.min(7, result.weightSpanDays) / 7) * 100));
 
   return (
     <AppCard>
       <View style={styles.headerRow}>
         <View style={styles.titleRow}>
-          <Ionicons name="pulse-outline" size={18} color={COLORS.infoText} />
+          <Ionicons name="pulse-outline" size={18} color={colors.infoText} />
           <Text style={styles.heading}>{t("adaptiveHeading")}</Text>
         </View>
         {result.status === "ready" ? (
@@ -84,12 +92,32 @@ export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
       <Text style={styles.intro}>{t("adaptiveSubtitle")}</Text>
 
       {result.status === "insufficient" ? (
-        <Text style={styles.insufficientText}>
-          {t("adaptiveInsufficient", {
-            days: result.loggedDays,
-            span: result.weightSpanDays,
-          })}
-        </Text>
+        <View style={styles.progressWrap}>
+          <Text style={styles.insufficientText}>
+            {t("adaptiveInsufficient", {
+              days: result.loggedDays,
+              span: result.weightSpanDays,
+            })}
+          </Text>
+          <View style={styles.progressItem}>
+            <View style={styles.progressLabelRow}>
+              <Text style={styles.progressLabel}>{t("adaptiveProgressMeals")}</Text>
+              <Text style={styles.progressVal}>{Math.min(7, result.loggedDays)}/7</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${mealPct}%` }]} />
+            </View>
+          </View>
+          <View style={styles.progressItem}>
+            <View style={styles.progressLabelRow}>
+              <Text style={styles.progressLabel}>{t("adaptiveProgressWeightSpan")}</Text>
+              <Text style={styles.progressVal}>{Math.min(7, result.weightSpanDays)}/7</Text>
+            </View>
+            <View style={styles.progressTrack}>
+              <View style={[styles.progressFill, { width: `${weightPct}%` }]} />
+            </View>
+          </View>
+        </View>
       ) : (
         <>
           <View style={styles.metricsRow}>
@@ -114,12 +142,10 @@ export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
           </View>
 
           <Text style={styles.trendMeta}>
-            {t("adaptiveTrendMeta", {
+            {t("adaptiveTrendMetaUnit", {
               span: result.weightSpanDays,
-              delta:
-                (result.trendWeightDeltaKg ?? 0) > 0
-                  ? `+${(result.trendWeightDeltaKg ?? 0).toFixed(1)}`
-                  : (result.trendWeightDeltaKg ?? 0).toFixed(1),
+              delta: displayDelta > 0 ? `+${displayDelta.toFixed(1)}` : displayDelta.toFixed(1),
+              unit: weightUnit,
               avg: result.avgIntakeKcal ?? 0,
             })}
           </Text>
@@ -154,107 +180,141 @@ export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
-    marginBottom: 6,
-  },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-  },
-  heading: {
-    fontSize: 16,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  confBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-  },
-  confText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  intro: {
-    fontSize: 13,
-    color: COLORS.muted,
-    marginBottom: 10,
-  },
-  insufficientText: {
-    fontSize: 13,
-    color: COLORS.muted,
-    fontWeight: "500",
-  },
-  metricsRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  metricTile: {
-    flex: 1,
-    backgroundColor: COLORS.surfaceMuted,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADII.md,
-    padding: 9,
-    gap: 3,
-  },
-  metricHighlight: {
-    backgroundColor: COLORS.infoBg,
-    borderColor: COLORS.infoBorder,
-  },
-  metricLabel: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  metricValue: {
-    fontSize: 13,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  highlightText: {
-    color: COLORS.infoText,
-  },
-  trendMeta: {
-    marginTop: 8,
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-  applyBtn: {
-    marginTop: 10,
-    minHeight: 42,
-    borderRadius: RADII.md,
-    backgroundColor: COLORS.infoText,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  applyBtnPressed: {
-    opacity: 0.88,
-  },
-  applyBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-    color: "#FFFFFF",
-  },
-  toast: {
-    marginTop: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: RADII.sm,
-    backgroundColor: COLORS.accentSoft,
-  },
-  toastText: {
-    fontSize: 12,
-    fontWeight: "600",
-    color: COLORS.accent,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+      flexWrap: "wrap",
+      gap: 8,
+      marginBottom: 6,
+    },
+    titleRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 6,
+    },
+    heading: {
+      fontSize: 16,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    confBadge: {
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+    },
+    confText: {
+      fontSize: 11,
+      fontWeight: "700",
+    },
+    intro: {
+      fontSize: 13,
+      color: colors.muted,
+      marginBottom: 10,
+    },
+    progressWrap: {
+      gap: 8,
+    },
+    insufficientText: {
+      fontSize: 13,
+      color: colors.muted,
+      fontWeight: "500",
+    },
+    progressItem: {
+      gap: 4,
+    },
+    progressLabelRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "center",
+    },
+    progressLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    progressVal: {
+      fontSize: 11,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    progressTrack: {
+      width: "100%",
+      height: 7,
+      borderRadius: RADII.pill,
+      backgroundColor: colors.trackBg,
+      overflow: "hidden",
+    },
+    progressFill: {
+      height: "100%",
+      borderRadius: RADII.pill,
+      backgroundColor: colors.infoText,
+    },
+    metricsRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    metricTile: {
+      flex: 1,
+      backgroundColor: colors.surfaceMuted,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: RADII.md,
+      padding: 9,
+      gap: 3,
+    },
+    metricHighlight: {
+      backgroundColor: colors.infoBg,
+      borderColor: colors.infoBorder,
+    },
+    metricLabel: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    metricValue: {
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    highlightText: {
+      color: colors.infoText,
+    },
+    trendMeta: {
+      marginTop: 8,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+    applyBtn: {
+      marginTop: 10,
+      minHeight: 42,
+      borderRadius: RADII.md,
+      backgroundColor: colors.infoText,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    applyBtnPressed: {
+      opacity: 0.88,
+    },
+    applyBtnText: {
+      fontSize: 14,
+      fontWeight: "700",
+      color: colors.onAccent,
+    },
+    toast: {
+      marginTop: 8,
+      paddingHorizontal: 10,
+      paddingVertical: 7,
+      borderRadius: RADII.sm,
+      backgroundColor: colors.accentSoft,
+    },
+    toastText: {
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.accent,
+    },
+  });

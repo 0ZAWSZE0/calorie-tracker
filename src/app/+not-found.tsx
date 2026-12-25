@@ -1,11 +1,14 @@
 import { Link, Stack } from "expo-router";
-import React from "react";
+import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { COLORS } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 
 export default function NotFoundScreen() {
   const { t } = useTracker();
+  const { theme } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   return (
     <>
       <Stack.Screen options={{ title: t("appTitle") }} />
@@ -19,23 +22,23 @@ export default function NotFoundScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   container: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
     padding: 20,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   title: {
     fontSize: 18,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   link: {
     marginTop: 14,
     fontSize: 15,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
 });

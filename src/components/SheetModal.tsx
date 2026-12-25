@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React from "react";
+import React, { useMemo } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 
 interface SheetModalProps {
   visible: boolean;
@@ -31,6 +32,8 @@ export function SheetModal({
   children,
 }: SheetModalProps) {
   const insets = useSafeAreaInsets();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
 
   if (!visible) {
     return null;
@@ -61,7 +64,7 @@ export function SheetModal({
               onPress={onClose}
               style={({ pressed }) => [styles.closeBtn, pressed && styles.closePressed]}
             >
-              <Ionicons name="close" size={20} color={COLORS.text} />
+              <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
           <ScrollView
@@ -77,61 +80,62 @@ export function SheetModal({
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    maxHeight: "86%",
-    backgroundColor: COLORS.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingHorizontal: 18,
-    paddingTop: 16,
-    gap: 10,
-    borderTopWidth: 1,
-    borderColor: COLORS.border,
-  },
-  headerRow: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "flex-start",
-    gap: 10,
-  },
-  headerTextCol: {
-    flex: 1,
-    gap: 2,
-  },
-  title: {
-    fontSize: 17,
-    fontWeight: "700",
-    color: COLORS.text,
-  },
-  subtitle: {
-    fontSize: 12,
-    fontWeight: "500",
-    color: COLORS.muted,
-  },
-  closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADII.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  closePressed: {
-    backgroundColor: "#E5ECE8",
-  },
-  bodyScroll: {
-    flexGrow: 0,
-  },
-  bodyContent: {
-    gap: 10,
-    paddingBottom: 4,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    backdrop: {
+      flex: 1,
+      backgroundColor: colors.backdrop,
+      justifyContent: "flex-end",
+    },
+    sheet: {
+      maxHeight: "86%",
+      backgroundColor: colors.surface,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      paddingHorizontal: 18,
+      paddingTop: 16,
+      gap: 10,
+      borderTopWidth: 1,
+      borderColor: colors.border,
+    },
+    headerRow: {
+      flexDirection: "row",
+      justifyContent: "space-between",
+      alignItems: "flex-start",
+      gap: 10,
+    },
+    headerTextCol: {
+      flex: 1,
+      gap: 2,
+    },
+    title: {
+      fontSize: 17,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    subtitle: {
+      fontSize: 12,
+      fontWeight: "500",
+      color: colors.muted,
+    },
+    closeBtn: {
+      width: 36,
+      height: 36,
+      borderRadius: RADII.pill,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.surfaceMuted,
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    closePressed: {
+      backgroundColor: colors.pressedBg,
+    },
+    bodyScroll: {
+      flexGrow: 0,
+    },
+    bodyContent: {
+      gap: 10,
+      paddingBottom: 4,
+    },
+  });

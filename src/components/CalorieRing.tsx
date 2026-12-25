@@ -1,7 +1,8 @@
-import React from "react";
+import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import Svg, { Circle } from "react-native-svg";
-import { COLORS } from "../constants/theme";
+import type { AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 
 interface CalorieRingProps {
   remainingKcal: number;
@@ -26,6 +27,8 @@ export function CalorieRing({
   strokeWidth = 11,
   colorOverride,
 }: CalorieRingProps) {
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const progress = Math.max(0, Math.min(1, percentRaw / 100));
@@ -36,11 +39,11 @@ export function CalorieRing({
     colorOverride ??
     (isOver
       ? isOverMajor
-        ? COLORS.danger
-        : COLORS.warning
+        ? colors.danger
+        : colors.warning
       : percentRaw >= 85
-        ? COLORS.warning
-        : COLORS.accent);
+        ? colors.warning
+        : colors.accent);
 
   return (
     <View style={[styles.wrap, { width: size, height: size }]}>
@@ -49,7 +52,7 @@ export function CalorieRing({
           cx={center}
           cy={center}
           r={radius}
-          stroke={COLORS.trackBg}
+          stroke={colors.trackBg}
           strokeWidth={strokeWidth}
           fill="none"
         />
@@ -85,40 +88,41 @@ export function CalorieRing({
   );
 }
 
-const styles = StyleSheet.create({
-  wrap: {
-    position: "relative",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  centerLabel: {
-    position: "absolute",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: 8,
-  },
-  caption: {
-    fontSize: 10,
-    fontWeight: "600",
-    color: COLORS.muted,
-    textTransform: "uppercase",
-    letterSpacing: 0.3,
-  },
-  value: {
-    fontSize: 22,
-    fontWeight: "800",
-    color: COLORS.text,
-    lineHeight: 26,
-  },
-  overValue: {
-    color: COLORS.danger,
-  },
-  overMinorValue: {
-    color: COLORS.warning,
-  },
-  unit: {
-    fontSize: 11,
-    fontWeight: "600",
-    color: COLORS.muted,
-  },
-});
+const createStyles = ({ colors }: AppTheme) =>
+  StyleSheet.create({
+    wrap: {
+      position: "relative",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+    centerLabel: {
+      position: "absolute",
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: 8,
+    },
+    caption: {
+      fontSize: 10,
+      fontWeight: "600",
+      color: colors.muted,
+      textTransform: "uppercase",
+      letterSpacing: 0.3,
+    },
+    value: {
+      fontSize: 22,
+      fontWeight: "800",
+      color: colors.text,
+      lineHeight: 26,
+    },
+    overValue: {
+      color: colors.danger,
+    },
+    overMinorValue: {
+      color: colors.warning,
+    },
+    unit: {
+      fontSize: 11,
+      fontWeight: "600",
+      color: colors.muted,
+    },
+  });

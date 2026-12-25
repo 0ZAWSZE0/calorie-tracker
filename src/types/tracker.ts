@@ -92,10 +92,24 @@ export interface SavedMealCombo {
 
 export type FastingProtocol = "14:10" | "16:8" | "18:6" | "20:4";
 
+export type UnitSystem = "metric" | "imperial";
+
+export type ThemeMode = "system" | "light" | "dark";
+
+export interface FastingSession {
+  id: string;
+  protocol: FastingProtocol;
+  startedAt: string;
+  endedAt: string;
+  durationMin: number;
+  reached: boolean;
+}
+
 export interface FastingState {
   protocol: FastingProtocol;
   startedAt: string | null;
   completedCount: number;
+  history?: FastingSession[];
 }
 
 export type DayMacroMode = "rest" | "training";
@@ -159,6 +173,9 @@ export interface TrackerState {
   favoriteFoods: FavoriteFood[];
   profile: UserProfile | null;
   plannedGoalType: FitnessGoal | "";
+  unitSystem: UnitSystem;
+  themeMode: ThemeMode;
+  lastAdaptiveCheckInDate: string | null;
   hasCompletedOnboarding: boolean;
   isSampleData: boolean;
   clearedByUser: boolean;

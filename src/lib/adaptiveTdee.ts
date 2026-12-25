@@ -166,3 +166,38 @@ export function estimateAdaptiveTdee(params: {
     confidence,
   };
 }
+
+/**
+ * Determines whether the weekly Adaptive TDEE check-in prompt should appear on Today.
+ */
+export function shouldShowAdaptiveCheckInPrompt(params: {
+  result: AdaptiveTdeeResult;
+  currentGoalKcal: number;
+  todayISO: string;
+  lastCheckInDate: string | null;
+  minDeltaKcal?: number;
+  cooldownDays?: number;
+}): boolean {
+  const {
+    result,
+    currentGoalKcal,
+    todayISO,
+    lastCheckInDate,
+    minDeltaKcal = 40,
+    cooldownDays = 7,
+  } = params;
+
+  if (result.status !== "ready" || result.suggestedGoalKcal === null) {
+    return false;
+  }
+  if (!Number.isFinite(currentGoalKcal) || Math.abs(result.suggestedGoalKcal - currentGoalKcal) < minDeltaKcal) {
+    return false;
+  }
+  if (lastCheckInDate && isValidISODate(lastCheckInDate) && isValidISODate(todayISO)) {
+    const elapsedDays = parseUtcDayNumber(todayISO) - parseUtcDayNumber(lastCheckInDate);
+    if (elapsedDays < cooldownDays) {
+      return false;
+    }
+  }
+  return true;
+}

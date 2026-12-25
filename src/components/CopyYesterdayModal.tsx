@@ -9,7 +9,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { sumDayCalories } from "../lib/calendar";
 import { buildTargetMealSignatureSet, getMealSignature } from "../lib/copyMeals";
@@ -47,6 +48,8 @@ export function CopyYesterdayModal({
   onConfirmCopy,
 }: CopyYesterdayModalProps) {
   const { getCategoryLabel, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [categoryFilter, setCategoryFilter] = useState<MealCategory | "All">("All");
@@ -191,7 +194,7 @@ export function CopyYesterdayModal({
           <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent}>
             {visibleEntries.map((entry) => {
               const checked = selectedIds.has(entry.id);
-              const catColor = CATEGORY_COLORS[entry.category];
+              const catColor = theme.categoryColors[entry.category];
               const alreadyLogged = existingSignatures.has(getMealSignature(entry));
 
               return (
@@ -209,7 +212,7 @@ export function CopyYesterdayModal({
                   <Ionicons
                     name={checked ? "checkbox" : "square-outline"}
                     size={22}
-                    color={checked ? COLORS.accent : COLORS.muted}
+                    color={checked ? colors.accent : colors.muted}
                   />
                   <View style={[styles.badge, { backgroundColor: catColor.bg }]}>
                     <Text style={[styles.badgeText, { color: catColor.text }]}>
@@ -276,21 +279,21 @@ export function CopyYesterdayModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
   },
   sheet: {
     maxHeight: "80%",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
     gap: 12,
     borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -305,11 +308,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   subtitle: {
     fontSize: 13,
-    color: COLORS.muted,
+    color: colors.muted,
     fontWeight: "500",
   },
   toggleAllBtn: {
@@ -318,18 +321,18 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   toggleAllPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   toggleAllText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   filterRow: {
     gap: 8,
@@ -341,22 +344,22 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   filterChipActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   filterChipText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   filterChipTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   listScroll: {
     maxHeight: 320,
@@ -372,15 +375,15 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   itemRowSelected: {
-    backgroundColor: "#F6FBF8",
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   itemRowPressed: {
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   badge: {
     paddingHorizontal: 7,
@@ -398,7 +401,7 @@ const styles = StyleSheet.create({
   itemName: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   itemMetaRow: {
     flexDirection: "row",
@@ -409,18 +412,18 @@ const styles = StyleSheet.create({
   itemCalories: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   loggedTag: {
     paddingHorizontal: 6,
     paddingVertical: 1,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.infoBg,
+    backgroundColor: colors.infoBg,
   },
   loggedTagText: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   actions: {
     flexDirection: "row",
@@ -436,30 +439,30 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   cancelPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   cancelText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   confirmBtn: {
     flex: 1,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   confirmBtnDisabled: {
     opacity: 0.45,
   },
   confirmPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   confirmText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
 });

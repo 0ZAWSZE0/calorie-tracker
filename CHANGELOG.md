@@ -19,6 +19,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Unmatched-item surfacing in multi-item Quick-Parse batches with 1-tap manual prefill chips so items are never silently dropped.
 - Full editing for custom foods/recipes, selective meal-item saving & inline rename for saved meal combos, quick preset duration selector (`Auto` / `15m` / `30m` / `45m` / `60m`) in `ExerciseCard`, and a 1-tap weight-sync prompt in `Plan` when logged weight drifts by `≥1 kg`.
 - Live midnight rollover for `todayISO`, delete confirmation dialogs on destructive rows, Undo toast when deleting from `MealEditorModal`, and backdrop tap-to-dismiss on modals and sheets.
+- Full Dark Mode & Appearance switcher (`System` / `Light` / `Dark`) powered by `ThemeContext` and `"userInterfaceStyle": "automatic"`.
+- Metric / Imperial unit system preference (`kg/cm/ml` vs `lb/ft/in/fl oz`) across `Plan`, `Onboarding`, `Weight`, `Body Measurements`, `Water`, `Calendar`, and `WeeklyInsightCard` (canonical storage stays metric).
+- Reusable interactive `DatePickerModal` with `Today` / `Yesterday` shortcuts replacing raw `YYYY-MM-DD` text inputs in `DateBar`, `Weight`, and `Body Measurements`.
+- 1-tap `+ Log` weight modal directly on `Weight → Trend`.
+- Weekly Adaptive TDEE Check-In dismissible banner on `Today` plus meal/weight progress bars in `AdaptiveTdeeCard`.
+- Fasting start-time backdating (`-2h` to `+15m`), `Discard` action, and persisted recent fasts history (`0005` Supabase migration).
 
 ### Changed
 - Cleaner `0 kcal` exercise display on `Today`.

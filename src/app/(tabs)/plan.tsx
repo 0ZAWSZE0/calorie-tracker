@@ -12,15 +12,26 @@ import { AppCard } from "../../components/AppCard";
 import { BackupModal, type BackupModalMode } from "../../components/BackupModal";
 import { CloudSyncCard } from "../../components/CloudSyncCard";
 import { UpdateCheckCard } from "../../components/UpdateCheckCard";
-import { COLORS, MACRO_COLORS, RADII } from "../../constants/theme";
+import { RADII, type AppTheme } from "../../constants/theme";
+import { useTheme } from "../../context/ThemeContext";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
 import type { BackupSummary } from "../../lib/backup";
 import { confirmAction } from "../../lib/confirm";
 import type { TranslationKey } from "../../lib/i18n";
 import { calculateCaloriePlan, validateProfile } from "../../lib/planner";
+import {
+  cmToFeetInches,
+  displayWaterToMl,
+  displayWeightToKg,
+  feetInchesToCm,
+  formatWaterCompact,
+  getWeightUnitLabel,
+  kgToDisplayWeight,
+  mlToDisplayWater,
+} from "../../lib/units";
 import { MAX_WATER_GOAL_ML, MIN_WATER_GOAL_ML } from "../../lib/water";
 import { getLatestWeightKg, round1 } from "../../lib/weight";
-import type { ActivityLevel, FitnessGoal, Sex, UserProfile } from "../../types/tracker";
+import type { ActivityLevel, FitnessGoal, Sex, ThemeMode, UnitSystem, UserProfile } from "../../types/tracker";
 
 type PlanSubTab = "goals" | "account" | "data";
 
@@ -46,6 +57,8 @@ export default function PlanScreen() {
     applyCaloriePlan,
     setCustomGoal,
     setWaterGoal,
+    setUnitSystem,
+    setThemeMode,
     setEatBackExerciseCalories,
     loadSampleData,
     importBackupState,
@@ -54,15 +67,27 @@ export default function PlanScreen() {
     t,
   } = useTracker();
 
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [subTab, setSubTab] = useState<PlanSubTab>("goals");
   const [showProfileForm, setShowProfileForm] = useState(() => !state.profile);
   const [sex, setSex] = useState<Sex>(state.profile?.sex ?? "male");
   const [age, setAge] = useState(state.profile ? String(state.profile.age) : "");
+  const unitSystem = state.unitSystem;
+  const isImperial = unitSystem === "imperial";
+  const weightUnit = getWeightUnitLabel(unitSystem, t("unitKg"));
+
   const [heightCm, setHeightCm] = useState(
     state.profile ? String(state.profile.heightCm) : ""
   );
-  const [weightKg, setWeightKg] = useState(
-    state.profile ? String(state.profile.weightKg) : ""
+  const [heightFt, setHeightFt] = useState(() =>
+    state.profile ? String(cmToFeetInches(state.profile.heightCm).feet) : ""
+  );
+  const [heightIn, setHeightIn] = useState(() =>
+    state.profile ? String(cmToFeetInches(state.profile.heightCm).inches) : ""
+  );
+  const [weightInput, setWeightInput] = useState(() =>
+    state.profile ? String(kgToDisplayWeight(state.profile.weightKg, unitSystem)) : ""
   );
   const [activity, setActivity] = useState<ActivityLevel>(
     state.profile?.activity ?? "moderate"
@@ -73,7 +98,9 @@ export default function PlanScreen() {
 
   const [customGoalInput, setCustomGoalInput] = useState(String(state.goal));
   const [goalErrorKey, setGoalErrorKey] = useState<TranslationKey | "">("");
-  const [waterGoalInput, setWaterGoalInput] = useState(String(state.waterGoalMl));
+  const [waterGoalInput, setWaterGoalInput] = useState(() =>
+    String(mlToDisplayWater(state.waterGoalMl, unitSystem))
+  );
   const [waterGoalErrorKey, setWaterGoalErrorKey] = useState<TranslationKey | "">("");
   const [waterGoalStatusText, setWaterGoalStatusText] = useState("");
   const [backupMode, setBackupMode] = useState<BackupModalMode>(null);
@@ -84,32 +111,51 @@ export default function PlanScreen() {
       setSex(state.profile.sex);
       setAge(String(state.profile.age));
       setHeightCm(String(state.profile.heightCm));
-      setWeightKg(String(state.profile.weightKg));
+      const fi = cmToFeetInches(state.profile.heightCm);
+      setHeightFt(String(fi.feet));
+      setHeightIn(String(fi.inches));
+      setWeightInput(String(kgToDisplayWeight(state.profile.weightKg, unitSystem)));
       setActivity(state.profile.activity);
       setGoal(state.profile.goal);
     } else {
       setSex("male");
       setAge("");
       setHeightCm("");
-      setWeightKg("");
+      setHeightFt("");
+      setHeightIn("");
+      setWeightInput("");
       setActivity("moderate");
       setGoal("maintain");
       setShowProfileForm(true);
     }
     setCustomGoalInput(String(state.goal));
-    setWaterGoalInput(String(state.waterGoalMl));
-  }, [state.profile, state.goal, state.waterGoalMl]);
+    setWaterGoalInput(String(mlToDisplayWater(state.waterGoalMl, unitSystem)));
+  }, [state.profile, state.goal, state.waterGoalMl, unitSystem]);
 
   const buildCandidateProfile = (
     overrides?: Partial<UserProfile>
-  ): UserProfile => ({
-    sex: overrides?.sex ?? sex,
-    age: age.trim() === "" ? Number.NaN : Number(age.trim()),
-    heightCm: heightCm.trim() === "" ? Number.NaN : Number(heightCm.trim()),
-    weightKg: weightKg.trim() === "" ? Number.NaN : Number(weightKg.trim()),
-    activity: overrides?.activity ?? activity,
-    goal: overrides?.goal ?? goal,
-  });
+  ): UserProfile => {
+    const resolvedHeightCm = isImperial
+      ? feetInchesToCm(
+          heightFt.trim() === "" ? Number.NaN : Number(heightFt.trim()),
+          heightIn.trim() === "" ? 0 : Number(heightIn.trim())
+        )
+      : heightCm.trim() === ""
+        ? Number.NaN
+        : Number(heightCm.trim());
+    const resolvedWeightKg = displayWeightToKg(
+      weightInput.trim() === "" ? Number.NaN : Number(weightInput.trim()),
+      unitSystem
+    );
+    return {
+      sex: overrides?.sex ?? sex,
+      age: age.trim() === "" ? Number.NaN : Number(age.trim()),
+      heightCm: resolvedHeightCm,
+      weightKg: resolvedWeightKg,
+      activity: overrides?.activity ?? activity,
+      goal: overrides?.goal ?? goal,
+    };
+  };
 
   const handleApplyPlan = () => {
     const candidate = buildCandidateProfile();
@@ -183,19 +229,24 @@ export default function PlanScreen() {
   };
 
   const handleSaveWaterGoal = () => {
-    const parsed = Number.parseInt(waterGoalInput.trim(), 10);
+    const parsedDisplay = Number.parseFloat(waterGoalInput.trim());
+    const parsedMl = displayWaterToMl(parsedDisplay, unitSystem);
     if (
-      !Number.isInteger(parsed) ||
-      parsed < MIN_WATER_GOAL_ML ||
-      parsed > MAX_WATER_GOAL_ML
+      !Number.isFinite(parsedMl) ||
+      parsedMl < MIN_WATER_GOAL_ML ||
+      parsedMl > MAX_WATER_GOAL_ML
     ) {
       setWaterGoalErrorKey("errorWaterGoalRange");
       setWaterGoalStatusText("");
       return;
     }
     setWaterGoalErrorKey("");
-    setWaterGoal(parsed);
-    setWaterGoalStatusText(t("waterGoalUpdatedStatus", { goal: parsed }));
+    setWaterGoal(parsedMl);
+    setWaterGoalStatusText(
+      t("waterGoalUpdatedStatusFormatted", {
+        goal: formatWaterCompact(parsedMl, unitSystem),
+      })
+    );
   };
 
   const handleLoadSample = async () => {
@@ -350,30 +401,30 @@ export default function PlanScreen() {
                       <View
                         style={[
                           styles.macroPill,
-                          { backgroundColor: MACRO_COLORS.protein.bg },
+                          { backgroundColor: theme.macroColors.protein.bg },
                         ]}
                       >
-                        <Text style={[styles.macroPillText, { color: MACRO_COLORS.protein.text }]}>
+                        <Text style={[styles.macroPillText, { color: theme.macroColors.protein.text }]}>
                           {t("macroProteinShort")} {activePlanResult.macroTargets.proteinG}g
                         </Text>
                       </View>
                       <View
                         style={[
                           styles.macroPill,
-                          { backgroundColor: MACRO_COLORS.carbs.bg },
+                          { backgroundColor: theme.macroColors.carbs.bg },
                         ]}
                       >
-                        <Text style={[styles.macroPillText, { color: MACRO_COLORS.carbs.text }]}>
+                        <Text style={[styles.macroPillText, { color: theme.macroColors.carbs.text }]}>
                           {t("macroCarbsShort")} {activePlanResult.macroTargets.carbsG}g
                         </Text>
                       </View>
                       <View
                         style={[
                           styles.macroPill,
-                          { backgroundColor: MACRO_COLORS.fat.bg },
+                          { backgroundColor: theme.macroColors.fat.bg },
                         ]}
                       >
-                        <Text style={[styles.macroPillText, { color: MACRO_COLORS.fat.text }]}>
+                        <Text style={[styles.macroPillText, { color: theme.macroColors.fat.text }]}>
                           {t("macroFatShort")} {activePlanResult.macroTargets.fatG}g
                         </Text>
                       </View>
@@ -387,9 +438,10 @@ export default function PlanScreen() {
               {state.profile && latestWeightEntry && Math.abs(weightDriftKg) >= 1 ? (
                 <View style={styles.weightSyncBanner}>
                   <Text style={styles.weightSyncText}>
-                    {t("planWeightSyncBanner", {
-                      latest: latestWeightEntry.weight.toFixed(1),
-                      profile: state.profile.weightKg.toFixed(1),
+                    {t("planWeightSyncBannerUnit", {
+                      latest: kgToDisplayWeight(latestWeightEntry.weight, unitSystem).toFixed(1),
+                      profile: kgToDisplayWeight(state.profile.weightKg, unitSystem).toFixed(1),
+                      unit: weightUnit,
                     })}
                   </Text>
                   <Pressable
@@ -438,7 +490,7 @@ export default function PlanScreen() {
                         }}
                         keyboardType="number-pad"
                         placeholder={t("agePlaceholder")}
-                        placeholderTextColor={COLORS.muted}
+                        placeholderTextColor={colors.muted}
                         style={styles.input}
                       />
                     </View>
@@ -446,31 +498,62 @@ export default function PlanScreen() {
 
                   <View style={styles.twoColRow}>
                     <View style={[styles.field, styles.flex1]}>
-                      <Text style={styles.label}>{t("heightLabel")}</Text>
-                      <TextInput
-                        value={heightCm}
-                        onChangeText={(val) => {
-                          setHeightCm(val);
-                          if (plannerErrorKey) setPlannerErrorKey("");
-                        }}
-                        keyboardType="decimal-pad"
-                        placeholder={t("heightPlaceholder")}
-                        placeholderTextColor={COLORS.muted}
-                        style={styles.input}
-                      />
+                      <Text style={styles.label}>
+                        {isImperial ? t("heightImperialLabel") : t("heightLabel")}
+                      </Text>
+                      {isImperial ? (
+                        <View style={styles.twoColRow}>
+                          <TextInput
+                            value={heightFt}
+                            onChangeText={(val) => {
+                              setHeightFt(val);
+                              if (plannerErrorKey) setPlannerErrorKey("");
+                            }}
+                            keyboardType="number-pad"
+                            placeholder="ft"
+                            placeholderTextColor={colors.muted}
+                            style={[styles.input, styles.flex1]}
+                          />
+                          <TextInput
+                            value={heightIn}
+                            onChangeText={(val) => {
+                              setHeightIn(val);
+                              if (plannerErrorKey) setPlannerErrorKey("");
+                            }}
+                            keyboardType="decimal-pad"
+                            placeholder="in"
+                            placeholderTextColor={colors.muted}
+                            style={[styles.input, styles.flex1]}
+                          />
+                        </View>
+                      ) : (
+                        <TextInput
+                          value={heightCm}
+                          onChangeText={(val) => {
+                            setHeightCm(val);
+                            if (plannerErrorKey) setPlannerErrorKey("");
+                          }}
+                          keyboardType="decimal-pad"
+                          placeholder={t("heightPlaceholder")}
+                          placeholderTextColor={colors.muted}
+                          style={styles.input}
+                        />
+                      )}
                     </View>
 
                     <View style={[styles.field, styles.flex1]}>
-                      <Text style={styles.label}>{t("weightLabel")}</Text>
+                      <Text style={styles.label}>
+                        {isImperial ? `${t("weightLabel").replace(/\(.*\)|（.*）/g, "").trim()} (lb)` : t("weightLabel")}
+                      </Text>
                       <TextInput
-                        value={weightKg}
+                        value={weightInput}
                         onChangeText={(val) => {
-                          setWeightKg(val);
+                          setWeightInput(val);
                           if (plannerErrorKey) setPlannerErrorKey("");
                         }}
                         keyboardType="decimal-pad"
-                        placeholder={t("weightPlaceholder")}
-                        placeholderTextColor={COLORS.muted}
+                        placeholder={isImperial ? "e.g., 150" : t("weightPlaceholder")}
+                        placeholderTextColor={colors.muted}
                         style={styles.input}
                       />
                     </View>
@@ -592,7 +675,7 @@ export default function PlanScreen() {
 
                 <View style={[styles.overrideCol, styles.flex1]}>
                   <Text style={styles.labelCompact} numberOfLines={1}>
-                    {t("waterGoalLabel")}
+                    {isImperial ? t("waterGoalImperialLabel") : t("waterGoalLabel")}
                   </Text>
                   <View style={styles.goalRow}>
                     <TextInput
@@ -654,6 +737,72 @@ export default function PlanScreen() {
                     ]}
                   />
                 </Pressable>
+              </View>
+            </AppCard>
+
+            <AppCard style={styles.compactCard}>
+              <Text style={styles.heading}>{t("prefsHeading")}</Text>
+              <View style={styles.prefGroup}>
+                <Text style={styles.labelCompact}>{t("prefsUnitsLabel")}</Text>
+                <View style={styles.segmentedRow}>
+                  {(
+                    [
+                      { key: "metric" as UnitSystem, labelKey: "prefsUnitsMetric" as const },
+                      { key: "imperial" as UnitSystem, labelKey: "prefsUnitsImperial" as const },
+                    ] as const
+                  ).map((opt) => (
+                    <Pressable
+                      key={opt.key}
+                      accessibilityRole="button"
+                      onPress={() => setUnitSystem(opt.key)}
+                      style={[
+                        styles.segBtn,
+                        state.unitSystem === opt.key && styles.segBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segText,
+                          state.unitSystem === opt.key && styles.segTextActive,
+                        ]}
+                      >
+                        {t(opt.labelKey)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <View style={[styles.prefGroup, { marginTop: 10 }]}>
+                <Text style={styles.labelCompact}>{t("prefsThemeLabel")}</Text>
+                <View style={styles.segmentedRow}>
+                  {(
+                    [
+                      { key: "system" as ThemeMode, labelKey: "prefsThemeSystem" as const },
+                      { key: "light" as ThemeMode, labelKey: "prefsThemeLight" as const },
+                      { key: "dark" as ThemeMode, labelKey: "prefsThemeDark" as const },
+                    ] as const
+                  ).map((opt) => (
+                    <Pressable
+                      key={opt.key}
+                      accessibilityRole="button"
+                      onPress={() => setThemeMode(opt.key)}
+                      style={[
+                        styles.segBtn,
+                        state.themeMode === opt.key && styles.segBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segText,
+                          state.themeMode === opt.key && styles.segTextActive,
+                        ]}
+                      >
+                        {t(opt.labelKey)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             </AppCard>
           </>
@@ -752,6 +901,72 @@ export default function PlanScreen() {
                 </Pressable>
               </View>
             </AppCard>
+
+            <AppCard style={styles.compactCard}>
+              <Text style={styles.heading}>{t("prefsHeading")}</Text>
+              <View style={styles.prefGroup}>
+                <Text style={styles.labelCompact}>{t("prefsUnitsLabel")}</Text>
+                <View style={styles.segmentedRow}>
+                  {(
+                    [
+                      { key: "metric" as UnitSystem, labelKey: "prefsUnitsMetric" as const },
+                      { key: "imperial" as UnitSystem, labelKey: "prefsUnitsImperial" as const },
+                    ] as const
+                  ).map((opt) => (
+                    <Pressable
+                      key={opt.key}
+                      accessibilityRole="button"
+                      onPress={() => setUnitSystem(opt.key)}
+                      style={[
+                        styles.segBtn,
+                        state.unitSystem === opt.key && styles.segBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segText,
+                          state.unitSystem === opt.key && styles.segTextActive,
+                        ]}
+                      >
+                        {t(opt.labelKey)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+
+              <View style={[styles.prefGroup, { marginTop: 10 }]}>
+                <Text style={styles.labelCompact}>{t("prefsThemeLabel")}</Text>
+                <View style={styles.segmentedRow}>
+                  {(
+                    [
+                      { key: "system" as ThemeMode, labelKey: "prefsThemeSystem" as const },
+                      { key: "light" as ThemeMode, labelKey: "prefsThemeLight" as const },
+                      { key: "dark" as ThemeMode, labelKey: "prefsThemeDark" as const },
+                    ] as const
+                  ).map((opt) => (
+                    <Pressable
+                      key={opt.key}
+                      accessibilityRole="button"
+                      onPress={() => setThemeMode(opt.key)}
+                      style={[
+                        styles.segBtn,
+                        state.themeMode === opt.key && styles.segBtnActive,
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.segText,
+                          state.themeMode === opt.key && styles.segTextActive,
+                        ]}
+                      >
+                        {t(opt.labelKey)}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            </AppCard>
           </>
         ) : null}
       </View>
@@ -766,10 +981,10 @@ export default function PlanScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   content: {
     padding: 12,
@@ -783,9 +998,9 @@ const styles = StyleSheet.create({
   },
   segmentBar: {
     flexDirection: "row",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.pill,
     padding: 3,
     gap: 4,
@@ -798,15 +1013,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   segmentText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   segmentTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   compactCard: {
     paddingVertical: 11,
@@ -821,31 +1036,31 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
     marginBottom: 8,
   },
   headingNoMargin: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   editPillBtn: {
     minHeight: 30,
     paddingHorizontal: 11,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   editPillPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   editPillText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   redoWizardLink: {
     marginTop: 10,
@@ -857,12 +1072,12 @@ const styles = StyleSheet.create({
   redoWizardText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
     textDecorationLine: "underline",
   },
   intro: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     marginBottom: 10,
   },
   summaryWrap: {
@@ -874,29 +1089,29 @@ const styles = StyleSheet.create({
   },
   metricTile: {
     flex: 1,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     padding: 8,
     gap: 2,
   },
   metricTileHighlight: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   metricLabel: {
     fontSize: 10,
-    color: COLORS.muted,
+    color: colors.muted,
     fontWeight: "600",
   },
   metricValue: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   metricHighlightText: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   weightSyncBanner: {
     marginTop: 8,
@@ -904,8 +1119,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.infoBg,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -915,26 +1130,26 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   weightSyncBtn: {
     minHeight: 30,
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
   weightSyncBtnText: {
     fontSize: 11,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   eatBackSettingRow: {
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -947,32 +1162,32 @@ const styles = StyleSheet.create({
   eatBackLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   eatBackHint: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
     lineHeight: 15,
   },
   toggleTrack: {
     width: 44,
     height: 26,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: 2,
     justifyContent: "center",
   },
   toggleTrackActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   toggleThumb: {
     width: 20,
     height: 20,
     borderRadius: RADII.pill,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.onAccent,
   },
   toggleThumbActive: {
     alignSelf: "flex-end",
@@ -980,11 +1195,11 @@ const styles = StyleSheet.create({
   deltaNote: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   safetyNote: {
     fontSize: 12,
-    color: COLORS.warning,
+    color: colors.warning,
   },
   macroPillRow: {
     flexDirection: "row",
@@ -1008,7 +1223,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
   },
   twoColRow: {
     flexDirection: "row",
@@ -1021,6 +1236,9 @@ const styles = StyleSheet.create({
   overrideCol: {
     gap: 4,
   },
+  prefGroup: {
+    gap: 4,
+  },
   field: {
     gap: 4,
   },
@@ -1030,33 +1248,33 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   labelCompact: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   inputCompact: {
     minHeight: 38,
     minWidth: 0,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 8,
     fontSize: 13,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   segmentedRow: {
     flexDirection: "row",
@@ -1067,22 +1285,22 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   segBtnActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   segText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   segTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   chipWrap: {
     flexDirection: "row",
@@ -1094,57 +1312,57 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   choiceChipActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   choiceText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   choiceTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   primaryBtn: {
     minHeight: 42,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
     marginTop: 2,
   },
   primaryBtnPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   disclaimer: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   errorText: {
     marginTop: 6,
     fontSize: 12,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   statusBanner: {
     marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   statusBannerText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   goalRow: {
     flexDirection: "row",
@@ -1156,33 +1374,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   saveMiniText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   secondaryBtn: {
     minHeight: 42,
     paddingHorizontal: 14,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   secondaryPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   secondaryText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   demoRow: {
     flexDirection: "row",
@@ -1197,35 +1415,35 @@ const styles = StyleSheet.create({
     minHeight: 42,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   importBtnPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   importBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   dangerBtn: {
     minHeight: 42,
     paddingHorizontal: 14,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
+    borderColor: colors.dangerBorder,
     backgroundColor: "transparent",
     justifyContent: "center",
     alignItems: "center",
   },
   dangerPressed: {
-    backgroundColor: COLORS.dangerBg,
+    backgroundColor: colors.dangerBg,
   },
   dangerText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.danger,
+    color: colors.danger,
   },
 });

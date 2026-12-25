@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { confirmAction } from "../lib/confirm";
 import {
@@ -30,6 +31,8 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
     setEatBackExerciseCalories,
     t,
   } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [showCustom, setShowCustom] = useState(false);
   const [durationOverride, setDurationOverride] = useState<number | null>(null);
   const [nameInput, setNameInput] = useState("");
@@ -97,7 +100,7 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
         <View style={styles.headerRow}>
           {!bare ? (
             <View style={styles.titleRow}>
-              <Ionicons name="flame-outline" size={18} color={COLORS.warning} />
+              <Ionicons name="flame-outline" size={18} color={colors.warning} />
               <Text style={styles.heading}>{t("exerciseHeading")}</Text>
             </View>
           ) : (
@@ -206,7 +209,7 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
                 if (errorKey) setErrorKey("");
               }}
               placeholder={t("exerciseNamePlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               style={styles.input}
             />
           </View>
@@ -233,7 +236,7 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
                 }}
                 keyboardType="number-pad"
                 placeholder="e.g., 220"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.input}
               />
             </View>
@@ -283,7 +286,7 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
                 }}
                 style={styles.deleteBtn}
               >
-                <Ionicons name="trash-outline" size={17} color={COLORS.danger} />
+                <Ionicons name="trash-outline" size={17} color={colors.danger} />
               </Pressable>
             </View>
           ))}
@@ -293,7 +296,7 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   headerRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -309,24 +312,24 @@ const styles = StyleSheet.create({
   heading: {
     fontSize: 16,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   burnedBadge: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.pill,
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.warningBg,
     borderWidth: 1,
-    borderColor: "#FDE68A",
+    borderColor: colors.warningBorder,
   },
   burnedText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.warning,
+    color: colors.warning,
   },
   hint: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     marginBottom: 6,
   },
   durationRow: {
@@ -340,22 +343,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   durationChipActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   durationText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   durationTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
     fontWeight: "700",
   },
   eatBackRow: {
@@ -364,8 +367,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
@@ -378,31 +381,31 @@ const styles = StyleSheet.create({
   eatBackLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   eatBackHint: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   toggleTrack: {
     width: 44,
     height: 26,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.trackBg,
+    backgroundColor: colors.trackBg,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     padding: 2,
     justifyContent: "center",
   },
   toggleTrackActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   toggleThumb: {
     width: 20,
     height: 20,
     borderRadius: RADII.pill,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.onAccent,
   },
   toggleThumbActive: {
     alignSelf: "flex-end",
@@ -416,24 +419,24 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: "#FDE68A",
-    backgroundColor: "#FFFBEB",
+    borderColor: colors.warningBorder,
+    backgroundColor: colors.warningBg,
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
   },
   presetPressed: {
-    backgroundColor: "#FEF3C7",
+    backgroundColor: colors.warningPressedBg,
   },
   presetName: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#92400E",
+    color: colors.warningStrongText,
   },
   presetMeta: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.warning,
+    color: colors.warning,
   },
   toggleRow: {
     marginTop: 8,
@@ -445,18 +448,18 @@ const styles = StyleSheet.create({
     borderRadius: RADII.sm,
   },
   togglePressed: {
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   toggleText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   customForm: {
     marginTop: 8,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: COLORS.border,
+    borderTopColor: colors.border,
     gap: 8,
   },
   field: {
@@ -472,53 +475,53 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   addBtn: {
     minHeight: 40,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
   addBtnPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   addBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   errorText: {
     fontSize: 12,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   toast: {
     marginTop: 8,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   toastText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   emptyText: {
     marginTop: 8,
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   list: {
     marginTop: 10,
@@ -533,8 +536,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   entryInfo: {
     flex: 1,
@@ -543,20 +546,20 @@ const styles = StyleSheet.create({
   entryName: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   entryMeta: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.warning,
+    color: colors.warning,
   },
   deleteBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },

@@ -2,7 +2,8 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { AppCard } from "../../components/AppCard";
-import { COLORS, RADII } from "../../constants/theme";
+import { RADII, type AppTheme } from "../../constants/theme";
+import { useTheme } from "../../context/ThemeContext";
 import { useTracker } from "../../context/TrackerContext";
 import {
   buildMonthCalendar,
@@ -15,6 +16,7 @@ import {
 import { shiftMonthKey } from "../../lib/date";
 import { sumDayExerciseCalories } from "../../lib/exercise";
 import { sumDayMacros } from "../../lib/macros";
+import { formatWaterCompact } from "../../lib/units";
 import { MEAL_CATEGORIES, type MealCategory } from "../../types/tracker";
 
 const WEEKDAY_KEYS = [
@@ -40,6 +42,8 @@ export default function CalendarScreen() {
     t,
   } = useTracker();
 
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [monthKey, setMonthKey] = useState(() => selectedDate.slice(0, 7));
   const [calendarDate, setCalendarDate] = useState(() => selectedDate);
 
@@ -241,19 +245,19 @@ export default function CalendarScreen() {
         <AppCard style={styles.gridCard}>
           <View style={styles.legendRow}>
             <View style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: COLORS.accent }]} />
+              <View style={[styles.dot, { backgroundColor: colors.accent }]} />
               <Text style={styles.legendText}>{t("calendarStatusWithin")}</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: COLORS.warning }]} />
+              <View style={[styles.dot, { backgroundColor: colors.warning }]} />
               <Text style={styles.legendText}>{t("calendarStatusClose")}</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: COLORS.danger }]} />
+              <View style={[styles.dot, { backgroundColor: colors.danger }]} />
               <Text style={styles.legendText}>{t("calendarStatusOver")}</Text>
             </View>
             <View style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: "#CDD6D1" }]} />
+              <View style={[styles.dot, { backgroundColor: colors.dotEmpty }]} />
               <Text style={styles.legendText}>{t("calendarStatusEmpty")}</Text>
             </View>
           </View>
@@ -407,7 +411,9 @@ export default function CalendarScreen() {
               {selectedWaterMl > 0 ? (
                 <View style={styles.detailChip}>
                   <Text style={styles.detailChipText}>
-                    {t("calendarDetailWaterChip", { ml: selectedWaterMl })}
+                    {t("calendarDetailWaterChipFormatted", {
+                      amount: formatWaterCompact(selectedWaterMl, state.unitSystem),
+                    })}
                   </Text>
                 </View>
               ) : null}
@@ -426,10 +432,10 @@ export default function CalendarScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: COLORS.bg,
+    backgroundColor: colors.bg,
   },
   content: {
     padding: 12,
@@ -455,9 +461,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     padding: 4,
   },
@@ -466,8 +472,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -478,36 +484,36 @@ const styles = StyleSheet.create({
     fontSize: 20,
     lineHeight: 22,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   monthLabel: {
     flex: 1,
     textAlign: "center",
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   thisMonthBtn: {
     minHeight: 42,
     paddingHorizontal: 11,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   thisMonthText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   statStrip: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingVertical: 7,
     paddingHorizontal: 4,
@@ -520,22 +526,22 @@ const styles = StyleSheet.create({
   statDivider: {
     width: 1,
     height: 24,
-    backgroundColor: COLORS.border,
+    backgroundColor: colors.border,
   },
   statLabel: {
     fontSize: 10,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   statVal: {
     fontSize: 13,
     fontWeight: "800",
-    color: COLORS.text,
+    color: colors.text,
   },
   bandNote: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
     textAlign: "center",
   },
   gridCard: {
@@ -560,7 +566,7 @@ const styles = StyleSheet.create({
   },
   legendText: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   weekdaysRow: {
     flexDirection: "row",
@@ -571,7 +577,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   grid: {
     flexDirection: "row",
@@ -585,8 +591,8 @@ const styles = StyleSheet.create({
     minHeight: 40,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     alignItems: "center",
     justifyContent: "center",
     paddingVertical: 2,
@@ -594,37 +600,37 @@ const styles = StyleSheet.create({
     gap: 1,
   },
   dayWithin: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   dayOver: {
-    backgroundColor: COLORS.dangerBg,
-    borderColor: "#EFC1BC",
+    backgroundColor: colors.dangerBg,
+    borderColor: colors.dangerBorder,
   },
   dayMinorOver: {
-    backgroundColor: "#FFFBEB",
-    borderColor: "#FDE68A",
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
   },
   dayFuture: {
     opacity: 0.4,
   },
   daySelected: {
     borderWidth: 2,
-    borderColor: COLORS.accent,
+    borderColor: colors.accent,
   },
   dayNum: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   dayNumWithin: {
-    color: "#155C3F",
+    color: colors.accentStrongText,
   },
   dayNumMinorOver: {
-    color: "#B45309",
+    color: colors.warningText,
   },
   dayNumOver: {
-    color: COLORS.danger,
+    color: colors.danger,
   },
   dayNumToday: {
     textDecorationLine: "underline",
@@ -632,7 +638,7 @@ const styles = StyleSheet.create({
   dayKcal: {
     fontSize: 9,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   detailCard: {
     paddingVertical: 11,
@@ -653,32 +659,32 @@ const styles = StyleSheet.create({
   headingNoMargin: {
     fontSize: 15,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   statusPill: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
   },
   statusPillWithin: {
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
   },
   statusPillMinorOver: {
-    backgroundColor: "#FFFBEB",
+    backgroundColor: colors.warningBg,
   },
   statusPillOver: {
-    backgroundColor: COLORS.dangerBg,
+    backgroundColor: colors.dangerBg,
   },
   statusPillText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   detailSummary: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   chipsRow: {
     flexDirection: "row",
@@ -689,43 +695,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   detailChipText: {
     fontSize: 11,
-    color: COLORS.text,
+    color: colors.text,
   },
   detailChipAccent: {
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
   },
   detailChipAccentText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   openBtn: {
     minHeight: 32,
     paddingHorizontal: 10,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
   openBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   pressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
 });

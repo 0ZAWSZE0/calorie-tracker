@@ -3,22 +3,23 @@ import { Tabs } from "expo-router";
 import React from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LanguageToggle } from "../../components/LanguageToggle";
-import { COLORS } from "../../constants/theme";
+import { useTheme } from "../../context/ThemeContext";
 import { useTracker } from "../../context/TrackerContext";
 
 export default function TabLayout() {
   const { t } = useTracker();
+  const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const bottomPadding = Math.max(insets.bottom, 10);
 
   return (
     <Tabs
       screenOptions={{
-        tabBarActiveTintColor: COLORS.accent,
-        tabBarInactiveTintColor: COLORS.muted,
+        tabBarActiveTintColor: colors.accent,
+        tabBarInactiveTintColor: colors.muted,
         tabBarStyle: {
-          backgroundColor: COLORS.surface,
-          borderTopColor: COLORS.border,
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
           height: 62 + bottomPadding,
           paddingBottom: bottomPadding,
           paddingTop: 6,
@@ -30,10 +31,10 @@ export default function TabLayout() {
           marginBottom: 2,
         },
         headerStyle: {
-          backgroundColor: COLORS.surface,
+          backgroundColor: colors.surface,
         },
         headerTitleStyle: {
-          color: COLORS.text,
+          color: colors.text,
           fontSize: 17,
           fontWeight: "700",
         },
@@ -50,7 +51,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "pie-chart" : "pie-chart-outline"}
               size={22}
-              color={typeof color === "string" ? color : COLORS.accent}
+              color={typeof color === "string" ? color : colors.accent}
             />
           ),
         }}
@@ -64,7 +65,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "calendar" : "calendar-outline"}
               size={22}
-              color={typeof color === "string" ? color : COLORS.accent}
+              color={typeof color === "string" ? color : colors.accent}
             />
           ),
         }}
@@ -78,7 +79,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "trending-up" : "trending-up-outline"}
               size={22}
-              color={typeof color === "string" ? color : COLORS.accent}
+              color={typeof color === "string" ? color : colors.accent}
             />
           ),
         }}
@@ -92,7 +93,7 @@ export default function TabLayout() {
             <Ionicons
               name={focused ? "options" : "options-outline"}
               size={22}
-              color={typeof color === "string" ? color : COLORS.accent}
+              color={typeof color === "string" ? color : colors.accent}
             />
           ),
         }}

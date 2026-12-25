@@ -1,7 +1,8 @@
 import { Ionicons } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { calculateRecipeSummary } from "../lib/customFoods";
 import { scaleFoodByGrams, searchFoodLibrary } from "../lib/foodLibrary";
@@ -29,6 +30,8 @@ export function CustomFoodModal({
   onClose,
 }: CustomFoodModalProps) {
   const { language, getCategoryLabel, saveCustomFood, updateCustomFood, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const [mode, setMode] = useState<BuilderMode>("single");
   const [name, setName] = useState("");
   const [servingLabel, setServingLabel] = useState("1 serving");
@@ -271,7 +274,7 @@ export function CustomFoodModal({
             if (errorKey) setErrorKey("");
           }}
           placeholder={t("customFoodNamePlaceholder")}
-          placeholderTextColor={COLORS.muted}
+          placeholderTextColor={colors.muted}
           style={styles.input}
         />
       </View>
@@ -283,7 +286,7 @@ export function CustomFoodModal({
             value={servingLabel}
             onChangeText={setServingLabel}
             placeholder="1 serving"
-            placeholderTextColor={COLORS.muted}
+            placeholderTextColor={colors.muted}
             style={styles.input}
           />
         </View>
@@ -303,7 +306,7 @@ export function CustomFoodModal({
       <View style={styles.catRow}>
         {MEAL_CATEGORIES.map((cat) => {
           const selected = cat === category;
-          const catColors = CATEGORY_COLORS[cat];
+          const catColors = theme.categoryColors[cat];
           return (
             <Pressable
               key={cat}
@@ -336,7 +339,7 @@ export function CustomFoodModal({
               }}
               keyboardType="decimal-pad"
               placeholder="e.g., 250"
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               style={styles.input}
             />
           </View>
@@ -348,7 +351,7 @@ export function CustomFoodModal({
                 onChangeText={setProteinInput}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.inputSmall}
               />
             </View>
@@ -359,7 +362,7 @@ export function CustomFoodModal({
                 onChangeText={setCarbsInput}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.inputSmall}
               />
             </View>
@@ -370,7 +373,7 @@ export function CustomFoodModal({
                 onChangeText={setFatInput}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.inputSmall}
               />
             </View>
@@ -383,7 +386,7 @@ export function CustomFoodModal({
                 onChangeText={setFiberInput}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.inputSmall}
               />
             </View>
@@ -394,7 +397,7 @@ export function CustomFoodModal({
                 onChangeText={setSodiumInput}
                 keyboardType="number-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.inputSmall}
               />
             </View>
@@ -432,7 +435,7 @@ export function CustomFoodModal({
               value={ingredientQuery}
               onChangeText={setIngredientQuery}
               placeholder={t("customFoodIngredientSearch")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               style={[styles.input, styles.ingredientQueryInput]}
             />
             <TextInput
@@ -440,7 +443,7 @@ export function CustomFoodModal({
               onChangeText={setIngredientGrams}
               keyboardType="numeric"
               placeholder="g"
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               style={[styles.input, styles.ingredientGramsInput]}
             />
           </View>
@@ -476,7 +479,7 @@ export function CustomFoodModal({
                     onPress={() => handleRemoveIngredient(idx)}
                     style={styles.removeBtn}
                   >
-                    <Ionicons name="close" size={16} color={COLORS.danger} />
+                    <Ionicons name="close" size={16} color={colors.danger} />
                   </Pressable>
                 </View>
               ))}
@@ -509,12 +512,12 @@ export function CustomFoodModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   segmentBar: {
     flexDirection: "row",
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.pill,
     padding: 3,
     gap: 4,
@@ -527,15 +530,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   segmentBtnActive: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   segmentText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   segmentTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   field: {
     gap: 4,
@@ -564,32 +567,32 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   labelSmall: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   inputSmall: {
     minHeight: 38,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 8,
     fontSize: 13,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   catRow: {
     flexDirection: "row",
@@ -601,21 +604,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
   },
   catPillText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   recipeSection: {
     gap: 8,
   },
   suggestionsList: {
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     overflow: "hidden",
   },
@@ -626,19 +629,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderBottomColor: colors.border,
+    backgroundColor: colors.surface,
   },
   suggestionName: {
     flex: 1,
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   suggestionMeta: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   ingredientList: {
     gap: 6,
@@ -651,15 +654,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.surfaceMuted,
+    backgroundColor: colors.surfaceMuted,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   ingredientText: {
     flex: 1,
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   removeBtn: {
     padding: 4,
@@ -668,42 +671,42 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
     gap: 2,
   },
   warnBox: {
-    backgroundColor: "#FFFBEB",
-    borderColor: "#FDE68A",
+    backgroundColor: colors.warningBg,
+    borderColor: colors.warningBorder,
   },
   previewText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   warnText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.warning,
+    color: colors.warning,
   },
   errorText: {
     fontSize: 12,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   primaryBtn: {
     minHeight: 42,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
   primaryPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   primaryText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
 });

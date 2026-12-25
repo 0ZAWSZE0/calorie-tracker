@@ -13,7 +13,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import { confirmAction } from "../lib/confirm";
 import { summarizeComboNutrition } from "../lib/mealTemplates";
@@ -33,6 +34,8 @@ export function MealCombosModal({
   onLogCombo,
 }: MealCombosModalProps) {
   const { state, getCategoryLabel, saveMealCombo, updateMealCombo, deleteMealCombo, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [comboName, setComboName] = useState("");
   const [savedNotice, setSavedNotice] = useState("");
@@ -127,7 +130,7 @@ export function MealCombosModal({
               accessibilityLabel={t("cancelButton")}
               style={({ pressed }) => [styles.closeBtn, pressed && styles.closeBtnPressed]}
             >
-              <Ionicons name="close" size={20} color={COLORS.text} />
+              <Ionicons name="close" size={20} color={colors.text} />
             </Pressable>
           </View>
 
@@ -177,7 +180,7 @@ export function MealCombosModal({
                       <Ionicons
                         name={checked ? "checkmark-circle" : "ellipse-outline"}
                         size={13}
-                        color={checked ? COLORS.accent : COLORS.muted}
+                        color={checked ? colors.accent : colors.muted}
                       />
                       <Text
                         style={[styles.entrySelectText, checked && styles.entrySelectTextActive]}
@@ -197,7 +200,7 @@ export function MealCombosModal({
                     if (savedNotice) setSavedNotice("");
                   }}
                   placeholder={t("combosNamePlaceholder")}
-                  placeholderTextColor={COLORS.muted}
+                  placeholderTextColor={colors.muted}
                   style={[styles.input, styles.flex1]}
                 />
                 <Pressable
@@ -235,7 +238,7 @@ export function MealCombosModal({
                           value={editingComboName}
                           onChangeText={setEditingComboName}
                           placeholder={t("combosNamePlaceholder")}
-                          placeholderTextColor={COLORS.muted}
+                          placeholderTextColor={colors.muted}
                           style={[styles.renameInput, styles.flex1]}
                           autoFocus
                         />
@@ -244,7 +247,7 @@ export function MealCombosModal({
                           onPress={() => handleConfirmRename(item.id)}
                           style={styles.renameSaveBtn}
                         >
-                          <Ionicons name="checkmark" size={16} color="#FFFFFF" />
+                          <Ionicons name="checkmark" size={16} color={colors.onAccent} />
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
@@ -254,7 +257,7 @@ export function MealCombosModal({
                           }}
                           style={styles.renameCancelBtn}
                         >
-                          <Ionicons name="close" size={16} color={COLORS.muted} />
+                          <Ionicons name="close" size={16} color={colors.muted} />
                         </Pressable>
                       </View>
                     ) : (
@@ -304,7 +307,7 @@ export function MealCombosModal({
                         }}
                         style={styles.editBtn}
                       >
-                        <Ionicons name="create-outline" size={15} color={COLORS.accent} />
+                        <Ionicons name="create-outline" size={15} color={colors.accent} />
                       </Pressable>
                       <Pressable
                         accessibilityRole="button"
@@ -322,7 +325,7 @@ export function MealCombosModal({
                         }}
                         style={styles.deleteBtn}
                       >
-                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                        <Ionicons name="trash-outline" size={16} color={colors.danger} />
                       </Pressable>
                     </View>
                   ) : null}
@@ -336,21 +339,21 @@ export function MealCombosModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
   },
   sheet: {
     maxHeight: "82%",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
     gap: 12,
     borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   headerRow: {
     flexDirection: "row",
@@ -365,11 +368,11 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.muted,
+    color: colors.muted,
     fontWeight: "500",
   },
   closeBtn: {
@@ -377,26 +380,26 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   closeBtnPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   saveBox: {
     padding: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     gap: 8,
   },
   saveLabel: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   saveRow: {
     flexDirection: "row",
@@ -409,23 +412,23 @@ const styles = StyleSheet.create({
   input: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   saveBtn: {
     minHeight: 40,
     paddingHorizontal: 12,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
   saveBtnPressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   disabledBtn: {
     opacity: 0.45,
@@ -433,12 +436,12 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontSize: 13,
     fontWeight: "700",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
   noticeText: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   list: {
     maxHeight: 340,
@@ -449,7 +452,7 @@ const styles = StyleSheet.create({
   },
   emptyText: {
     fontSize: 13,
-    color: COLORS.muted,
+    color: colors.muted,
     textAlign: "center",
     paddingVertical: 24,
   },
@@ -460,8 +463,8 @@ const styles = StyleSheet.create({
     padding: 10,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   comboInfo: {
     flex: 1,
@@ -470,21 +473,21 @@ const styles = StyleSheet.create({
   comboName: {
     fontSize: 14,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   comboMeta: {
     fontSize: 12,
     fontWeight: "600",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   comboMacros: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   comboItemsPreview: {
     fontSize: 11,
-    color: COLORS.muted,
+    color: colors.muted,
   },
   comboActions: {
     flexDirection: "row",
@@ -495,19 +498,19 @@ const styles = StyleSheet.create({
     minHeight: 36,
     paddingHorizontal: 12,
     borderRadius: RADII.pill,
-    backgroundColor: COLORS.accentSoft,
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
     justifyContent: "center",
     alignItems: "center",
   },
   logBtnPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   logBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   filterChipsRow: {
     gap: 6,
@@ -518,22 +521,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
   filterChipActive: {
-    backgroundColor: COLORS.accent,
-    borderColor: COLORS.accent,
+    backgroundColor: colors.accent,
+    borderColor: colors.accent,
   },
   filterChipText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   filterChipTextActive: {
-    color: "#FFFFFF",
+    color: colors.onAccent,
     fontWeight: "700",
   },
   entrySelectChip: {
@@ -544,21 +547,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     maxWidth: 150,
   },
   entrySelectChipActive: {
-    backgroundColor: COLORS.accentSoft,
-    borderColor: COLORS.accentBorder,
+    backgroundColor: colors.accentSoft,
+    borderColor: colors.accentBorder,
   },
   entrySelectText: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   entrySelectTextActive: {
-    color: COLORS.accent,
+    color: colors.accent,
   },
   renameRow: {
     flexDirection: "row",
@@ -569,19 +572,19 @@ const styles = StyleSheet.create({
   renameInput: {
     minHeight: 34,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
+    borderColor: colors.accentBorder,
     borderRadius: RADII.sm,
     paddingHorizontal: 8,
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
-    backgroundColor: COLORS.surface,
+    color: colors.text,
+    backgroundColor: colors.surface,
   },
   renameSaveBtn: {
     width: 32,
     height: 32,
     borderRadius: RADII.sm,
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -590,8 +593,8 @@ const styles = StyleSheet.create({
     height: 32,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -600,8 +603,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -610,8 +613,8 @@ const styles = StyleSheet.create({
     height: 34,
     borderRadius: RADII.sm,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
     justifyContent: "center",
     alignItems: "center",
   },

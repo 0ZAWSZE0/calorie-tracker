@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useState, useMemo } from "react";
 import {
   KeyboardAvoidingView,
   Modal,
@@ -11,7 +11,8 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
+import { RADII, type AppTheme } from "../constants/theme";
+import { useTheme } from "../context/ThemeContext";
 import { useTracker } from "../context/TrackerContext";
 import type { TranslationKey } from "../lib/i18n";
 import { parseMacroInputs, scaleMealDraftValues } from "../lib/macros";
@@ -45,6 +46,8 @@ export function MealEditorModal({
   onDelete,
 }: MealEditorModalProps) {
   const { getCategoryLabel, t } = useTracker();
+  const { theme, colors } = useTheme();
+  const styles = useMemo(() => createStyles(theme), [theme]);
   const insets = useSafeAreaInsets();
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
@@ -164,7 +167,7 @@ export function MealEditorModal({
                 if (errorKey) setErrorKey("");
               }}
               placeholder={t("foodNamePlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               maxLength={80}
               style={styles.input}
             />
@@ -180,7 +183,7 @@ export function MealEditorModal({
               }}
               keyboardType="number-pad"
               placeholder={t("caloriesPlaceholder")}
-              placeholderTextColor={COLORS.muted}
+              placeholderTextColor={colors.muted}
               style={styles.input}
             />
             <View style={styles.scaleRow}>
@@ -203,7 +206,7 @@ export function MealEditorModal({
             <View style={styles.categoryRow}>
               {MEAL_CATEGORIES.map((cat) => {
                 const selected = cat === category;
-                const badgeColors = CATEGORY_COLORS[cat];
+                const badgeColors = theme.categoryColors[cat];
                 return (
                   <Pressable
                     key={cat}
@@ -242,7 +245,7 @@ export function MealEditorModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -256,7 +259,7 @@ export function MealEditorModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -270,7 +273,7 @@ export function MealEditorModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -287,7 +290,7 @@ export function MealEditorModal({
                 }}
                 keyboardType="decimal-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -301,7 +304,7 @@ export function MealEditorModal({
                 }}
                 keyboardType="number-pad"
                 placeholder="0"
-                placeholderTextColor={COLORS.muted}
+                placeholderTextColor={colors.muted}
                 style={styles.macroInput}
               />
             </View>
@@ -356,22 +359,22 @@ export function MealEditorModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = ({ colors, macroColors, waterColors }: AppTheme) => StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(27, 36, 32, 0.45)",
+    backgroundColor: colors.backdrop,
     justifyContent: "flex-end",
   },
   sheet: {
     maxHeight: "86%",
-    backgroundColor: COLORS.surface,
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
     paddingBottom: 28,
     gap: 10,
     borderTopWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
   },
   sheetScroll: {
     flexGrow: 0,
@@ -390,7 +393,7 @@ const styles = StyleSheet.create({
   scaleLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   scaleChip: {
     minHeight: 28,
@@ -398,8 +401,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.infoBorder,
-    backgroundColor: COLORS.infoBg,
+    borderColor: colors.infoBorder,
+    backgroundColor: colors.infoBg,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -409,12 +412,12 @@ const styles = StyleSheet.create({
   scaleChipText: {
     fontSize: 11,
     fontWeight: "700",
-    color: COLORS.infoText,
+    color: colors.infoText,
   },
   title: {
     fontSize: 17,
     fontWeight: "700",
-    color: COLORS.text,
+    color: colors.text,
   },
   field: {
     gap: 6,
@@ -422,17 +425,17 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   input: {
     minHeight: 44,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 12,
     fontSize: 16,
-    color: COLORS.text,
-    backgroundColor: COLORS.surfaceMuted,
+    color: colors.text,
+    backgroundColor: colors.surfaceMuted,
   },
   categoryRow: {
     flexDirection: "row",
@@ -445,15 +448,15 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: RADII.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
     justifyContent: "center",
     alignItems: "center",
   },
   catChipText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   macroRow: {
     flexDirection: "row",
@@ -467,21 +470,21 @@ const styles = StyleSheet.create({
   macroLabel: {
     fontSize: 11,
     fontWeight: "600",
-    color: COLORS.muted,
+    color: colors.muted,
   },
   macroInput: {
     minHeight: 40,
     borderWidth: 1,
-    borderColor: COLORS.border,
+    borderColor: colors.border,
     borderRadius: RADII.md,
     paddingHorizontal: 10,
     fontSize: 14,
-    color: COLORS.text,
-    backgroundColor: COLORS.surfaceMuted,
+    color: colors.text,
+    backgroundColor: colors.surfaceMuted,
   },
   error: {
     fontSize: 13,
-    color: COLORS.danger,
+    color: colors.danger,
   },
   actions: {
     flexDirection: "row",
@@ -502,16 +505,16 @@ const styles = StyleSheet.create({
   },
   dupBtn: {
     borderWidth: 1,
-    borderColor: COLORS.accentBorder,
-    backgroundColor: COLORS.accentSoft,
+    borderColor: colors.accentBorder,
+    backgroundColor: colors.accentSoft,
   },
   dupPressed: {
-    backgroundColor: "#D5EDE0",
+    backgroundColor: colors.accentPressedBg,
   },
   dupText: {
     fontSize: 13,
     fontWeight: "700",
-    color: COLORS.accent,
+    color: colors.accent,
   },
   btn: {
     minHeight: 42,
@@ -522,39 +525,39 @@ const styles = StyleSheet.create({
   },
   deleteBtn: {
     borderWidth: 1,
-    borderColor: COLORS.dangerBorder,
+    borderColor: colors.dangerBorder,
     backgroundColor: "transparent",
   },
   deletePressed: {
-    backgroundColor: COLORS.dangerBg,
+    backgroundColor: colors.dangerBg,
   },
   deleteText: {
     fontSize: 13,
     fontWeight: "600",
-    color: COLORS.danger,
+    color: colors.danger,
   },
   cancelBtn: {
     borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceMuted,
+    borderColor: colors.border,
+    backgroundColor: colors.surfaceMuted,
   },
   cancelPressed: {
-    backgroundColor: "#E5ECE8",
+    backgroundColor: colors.pressedBg,
   },
   cancelText: {
     fontSize: 14,
     fontWeight: "600",
-    color: COLORS.text,
+    color: colors.text,
   },
   saveBtn: {
-    backgroundColor: COLORS.accent,
+    backgroundColor: colors.accent,
   },
   savePressed: {
-    backgroundColor: COLORS.accentPressed,
+    backgroundColor: colors.accentPressed,
   },
   saveText: {
     fontSize: 14,
     fontWeight: "600",
-    color: "#FFFFFF",
+    color: colors.onAccent,
   },
 });
