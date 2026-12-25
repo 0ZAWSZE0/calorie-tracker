@@ -423,6 +423,7 @@ export function mergeTrackerStates(options: {
     favoriteFoods: favoriteFoods.list,
     profile: profile.value,
     plannedGoalType: plannedGoalType.value,
+    hasCompletedOnboarding: true,
     isSampleData: false,
     clearedByUser: true,
   };
@@ -445,7 +446,9 @@ export function mergeTrackerStates(options: {
   };
 }
 
-function normalizeForCompare(state: TrackerState): Omit<TrackerState, "isSampleData" | "clearedByUser"> {
+function normalizeForCompare(
+  state: TrackerState
+): Omit<TrackerState, "isSampleData" | "clearedByUser" | "hasCompletedOnboarding"> {
   return {
     goal: state.goal,
     entriesByDate: state.entriesByDate,

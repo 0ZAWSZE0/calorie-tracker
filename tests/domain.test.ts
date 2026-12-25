@@ -92,7 +92,19 @@ import {
   sanitizeSyncMeta,
   SQLITE_SCHEMA_SQL,
 } from "../src/lib/localStore";
-import { loadTrackerState } from "../src/lib/storage";
+import {
+  buildOnboardingCommitState,
+  checkTargetWeightDirection,
+  defaultGoalForDirection,
+  directionForGoal,
+  shouldInferOnboardingComplete,
+  suggestWaterGoalMl,
+} from "../src/lib/onboarding";
+import {
+  createEmptyTrackerState,
+  loadTrackerState,
+  sanitizeTrackerState,
+} from "../src/lib/storage";
 import {
   markSyncDirty,
   markSyncSucceeded,
@@ -1251,4 +1263,76 @@ test("production startup never seeds sample data and strips legacy sample record
       `${rel} must not statically import sampleData`
     );
   }
+});
+
+test("onboarding helpers suggest water, validate direction hints, infer upgrade completion, and commit atomically", () => {
+  assert.equal(defaultGoalForDirection("lose"), "loseFast");
+  assert.equal(defaultGoalForDirection("maintain"), "maintain");
+  assert.equal(defaultGoalForDirection("gain"), "gainMild");
+  assert.equal(directionForGoal("loseMild"), "lose");
+  assert.equal(directionForGoal("gainFast"), "gain");
+  assert.equal(directionForGoal("maintain"), "maintain");
+
+  // ~30 ml/kg rounded to 250 ml steps, clamped [1500, 3500]
+  assert.equal(suggestWaterGoalMl(40), 1500);
+  assert.equal(suggestWaterGoalMl(68), 2000);
+  assert.equal(suggestWaterGoalMl(75), 2250);
+  assert.equal(suggestWaterGoalMl(140), 3500);
+  assert.equal(suggestWaterGoalMl(Number.NaN), 2000);
+
+  // Target weight direction hints (non-blocking UX)
+  assert.equal(checkTargetWeightDirection("lose", 70, 62), "ok");
+  assert.equal(checkTargetWeightDirection("lose", 70, 75), "shouldGain");
+  assert.equal(checkTargetWeightDirection("lose", 70, 70), "equal");
+  assert.equal(checkTargetWeightDirection("gain", 60, 68), "ok");
+  assert.equal(checkTargetWeightDirection("gain", 60, 55), "shouldLose");
+  assert.equal(checkTargetWeightDirection("maintain", 65, 50), "ok");
+  assert.equal(checkTargetWeightDirection("lose", 70, null), "ok");
+
+  // Upgrade safety inference
+  const emptyFresh = createEmptyTrackerState(false);
+  assert.equal(emptyFresh.hasCompletedOnboarding, false);
+  assert.equal(shouldInferOnboardingComplete(emptyFresh), false);
+
+  const sample = buildSampleDataset("2026-12-25", "en");
+  assert.equal(shouldInferOnboardingComplete(sample), false);
+
+  const { hasCompletedOnboarding: _omitted, ...legacyBase } = emptyFresh;
+  void _omitted;
+  const existingReal = { ...legacyBase, weightsByDate: { "2026-12-24": 68.5 } };
+  assert.equal(shouldInferOnboardingComplete({ ...emptyFresh, weightsByDate: { "2026-12-24": 68.5 } }), true);
+  assert.equal(sanitizeTrackerState(existingReal).hasCompletedOnboarding, true);
+
+  const explicitFlagOff = {
+    ...emptyFresh,
+    weightsByDate: { "2026-12-24": 68.5 },
+    hasCompletedOnboarding: false,
+  };
+  assert.equal(sanitizeTrackerState(explicitFlagOff).hasCompletedOnboarding, false);
+
+  // Atomic commit state
+  const committed = buildOnboardingCommitState(emptyFresh, {
+    profile: {
+      sex: "female",
+      age: 28,
+      heightCm: 165,
+      weightKg: 62.4,
+      activity: "moderate",
+      goal: "loseFast",
+    },
+    targetWeightKg: 56.0,
+    waterGoalMl: 1750,
+    todayISO: "2026-12-25",
+    startAsTrainingDay: true,
+  });
+  assert.equal(committed.hasCompletedOnboarding, true);
+  assert.equal(committed.isSampleData, false);
+  assert.equal(committed.clearedByUser, true);
+  assert.equal(committed.weightsByDate["2026-12-25"], 62.4);
+  assert.equal(committed.targetWeightKg, 56.0);
+  assert.equal(committed.waterGoalMl, 1750);
+  assert.equal(committed.dayModeByDate["2026-12-25"], "training");
+  assert.equal(committed.plannedGoalType, "loseFast");
+  assert.equal(committed.goalByDate["2026-12-25"], committed.goal);
+  assert.ok(committed.goal >= 1200 && committed.goal < 2000);
 });

@@ -154,6 +154,7 @@ export interface TrackerState {
   favoriteFoods: FavoriteFood[];
   profile: UserProfile | null;
   plannedGoalType: FitnessGoal | "";
+  hasCompletedOnboarding: boolean;
   isSampleData: boolean;
   clearedByUser: boolean;
 }

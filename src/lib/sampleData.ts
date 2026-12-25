@@ -352,6 +352,7 @@ export function buildSampleDataset(
     favoriteFoods,
     profile,
     plannedGoalType: "loseFast",
+    hasCompletedOnboarding: true,
     isSampleData: true,
     clearedByUser: false,
   };

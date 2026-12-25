@@ -569,6 +569,7 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     customFoods,
     measurementsByDate,
     dayModeByDate,
+    hasCompletedOnboarding: hasCloudData,
     isSampleData: false,
     clearedByUser: !hasCloudData ? false : true,
   });

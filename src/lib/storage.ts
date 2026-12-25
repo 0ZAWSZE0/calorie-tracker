@@ -20,6 +20,7 @@ import {
 import { sanitizeOptionalMacros } from "./macros";
 import { sanitizeMeasurementsMap } from "./measurements";
 import { sanitizeSavedMeals } from "./mealTemplates";
+import { shouldInferOnboardingComplete } from "./onboarding";
 import { validateProfile } from "./planner";
 import { sanitizeFavoriteFoods } from "./recents";
 import { DEFAULT_WATER_GOAL_ML, sanitizeWaterGoal, sanitizeWaterMap } from "./water";
@@ -63,6 +64,7 @@ export function createEmptyTrackerState(clearedByUser = false): TrackerState {
     favoriteFoods: [],
     profile: null,
     plannedGoalType: "",
+    hasCompletedOnboarding: clearedByUser,
     isSampleData: false,
     clearedByUser,
   };
@@ -160,6 +162,16 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
       : "";
   const isSampleData = Boolean(parsed.isSampleData);
   const clearedByUser = Boolean(parsed.clearedByUser);
+  const hasCompletedOnboarding =
+    typeof parsed.hasCompletedOnboarding === "boolean"
+      ? parsed.hasCompletedOnboarding
+      : shouldInferOnboardingComplete({
+          isSampleData,
+          profile,
+          entriesByDate,
+          weightsByDate,
+          clearedByUser,
+        });
 
   return {
     goal,
@@ -178,6 +190,7 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     favoriteFoods,
     profile,
     plannedGoalType,
+    hasCompletedOnboarding,
     isSampleData,
     clearedByUser,
   };

@@ -59,6 +59,7 @@ async function writeStateIntoDb(db: SQLite.SQLiteDatabase, state: TrackerState):
     fastingState: state.fastingState,
     profile: state.profile,
     plannedGoalType: state.plannedGoalType,
+    hasCompletedOnboarding: state.hasCompletedOnboarding,
     isSampleData: state.isSampleData,
     clearedByUser: state.clearedByUser,
   });
@@ -278,6 +279,7 @@ async function migrateLegacyAsyncStorageIfNeeded(db: SQLite.SQLiteDatabase): Pro
           favoriteFoods: Array.isArray(parsed.favoriteFoods) ? parsed.favoriteFoods : [],
           profile: parsed.profile ?? null,
           plannedGoalType: parsed.plannedGoalType ?? "",
+          hasCompletedOnboarding: Boolean(parsed.hasCompletedOnboarding),
           isSampleData: Boolean(parsed.isSampleData),
           clearedByUser: Boolean(parsed.clearedByUser),
         });

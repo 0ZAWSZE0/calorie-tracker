@@ -42,6 +42,7 @@ const KNOWN_STATE_KEYS = [
   "favoriteFoods",
   "profile",
   "plannedGoalType",
+  "hasCompletedOnboarding",
 ];
 
 function csvEscape(value: string | number | undefined): string {

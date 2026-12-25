@@ -11,6 +11,7 @@ import {
 } from "../lib/i18n";
 import { sanitizeOptionalMacros } from "../lib/macros";
 import { buildComboFromEntries, cloneComboToMealEntries } from "../lib/mealTemplates";
+import { buildOnboardingCommitState, type OnboardingCommitPayload } from "../lib/onboarding";
 import { calculateCaloriePlan, type CaloriePlanResult } from "../lib/planner";
 import { calculateFastingProgress } from "../lib/fasting";
 import { isFavoriteMatch, toggleFavoriteFoodList } from "../lib/recents";
@@ -98,6 +99,9 @@ interface TrackerContextValue {
   loadSampleData: () => void;
   importBackupState: (nextState: TrackerState) => void;
   applySyncedState: (nextState: TrackerState, nextLang?: LanguageCode | null) => void;
+  completeOnboarding: (payload: OnboardingCommitPayload) => void;
+  skipOnboarding: () => void;
+  reopenOnboarding: () => void;
   dataRevision: number;
   lastLocalEditAt: string | null;
   clearAllData: () => void;
@@ -685,8 +689,14 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
 
   const applySyncedState = useCallback(
     (nextState: TrackerState, nextLang?: LanguageCode | null) => {
-      setState(nextState);
-      void saveTrackerState(nextState);
+      const normalized: TrackerState =
+        nextState.profile ||
+        Object.keys(nextState.entriesByDate).length > 0 ||
+        Object.keys(nextState.weightsByDate).length > 0
+          ? { ...nextState, hasCompletedOnboarding: true }
+          : nextState;
+      setState(normalized);
+      void saveTrackerState(normalized);
       if (nextLang) {
         setLanguageState(nextLang);
         void saveLanguagePreference(nextLang);
@@ -694,6 +704,29 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     },
     []
   );
+
+  const completeOnboarding = useCallback(
+    (payload: OnboardingCommitPayload) => {
+      persistUpdate((prev) => buildOnboardingCommitState(prev, payload));
+    },
+    [persistUpdate]
+  );
+
+  const skipOnboarding = useCallback(() => {
+    persistUpdate((prev) => ({
+      ...prev,
+      hasCompletedOnboarding: true,
+      clearedByUser: true,
+    }));
+  }, [persistUpdate]);
+
+  const reopenOnboarding = useCallback(() => {
+    setState((prev) => {
+      const next = { ...prev, hasCompletedOnboarding: false };
+      void saveTrackerState(next);
+      return next;
+    });
+  }, []);
 
   const loadSampleData = useCallback(() => {
     if (__DEV__) {
@@ -757,6 +790,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       loadSampleData,
       importBackupState,
       applySyncedState,
+      completeOnboarding,
+      skipOnboarding,
+      reopenOnboarding,
       dataRevision,
       lastLocalEditAt,
       clearAllData,
@@ -803,6 +839,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       loadSampleData,
       importBackupState,
       applySyncedState,
+      completeOnboarding,
+      skipOnboarding,
+      reopenOnboarding,
       dataRevision,
       lastLocalEditAt,
       clearAllData,

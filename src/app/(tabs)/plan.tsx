@@ -48,6 +48,7 @@ export default function PlanScreen() {
     loadSampleData,
     importBackupState,
     clearAllData,
+    reopenOnboarding,
     t,
   } = useTracker();
 
@@ -493,6 +494,19 @@ export default function PlanScreen() {
                   </Text>
                 </View>
               ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                onPress={reopenOnboarding}
+                style={({ pressed }) => [
+                  styles.redoWizardLink,
+                  pressed && styles.editPillPressed,
+                ]}
+              >
+                <Text style={styles.redoWizardText}>
+                  {t("planRedoOnboardingButton")}
+                </Text>
+              </Pressable>
             </AppCard>
 
             <AdaptiveTdeeCard staticTdee={activePlanResult?.tdee ?? null} />
@@ -755,6 +769,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: COLORS.accent,
+  },
+  redoWizardLink: {
+    marginTop: 10,
+    alignSelf: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADII.pill,
+  },
+  redoWizardText: {
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.muted,
+    textDecorationLine: "underline",
   },
   intro: {
     fontSize: 12,

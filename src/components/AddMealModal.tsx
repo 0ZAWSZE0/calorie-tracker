@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
@@ -31,6 +31,7 @@ interface AddMealModalProps {
   visible: boolean;
   defaultCategory: MealCategory;
   prefill?: AddMealPrefill | null;
+  focusQuickParse?: boolean;
   suggestions: QuickFoodSuggestion[];
   onClose: () => void;
   onAddMeal: (
@@ -44,6 +45,7 @@ export function AddMealModal({
   visible,
   defaultCategory,
   prefill = null,
+  focusQuickParse = false,
   suggestions,
   onClose,
   onAddMeal,
@@ -51,6 +53,7 @@ export function AddMealModal({
   onOpenCombos,
 }: AddMealModalProps) {
   const { language, state, getCategoryLabel, t } = useTracker();
+  const quickParseRef = useRef<ComponentRef<typeof TextInput>>(null);
   const [quickParseInput, setQuickParseInput] = useState("");
   const [name, setName] = useState("");
   const [calories, setCalories] = useState("");
@@ -94,7 +97,13 @@ export function AddMealModal({
     }
     setErrorKey("");
     setQuickParseInput("");
-  }, [visible, defaultCategory, prefill]);
+    if (focusQuickParse) {
+      const timer = setTimeout(() => {
+        quickParseRef.current?.focus();
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [visible, defaultCategory, prefill, focusQuickParse]);
 
   const customStarterItems = useMemo(
     () => state.customFoods.map(customFoodToStarterItem),
@@ -217,6 +226,7 @@ export function AddMealModal({
         <View style={styles.quickParseInputRow}>
           <Ionicons name="sparkles-outline" size={15} color={COLORS.accent} />
           <TextInput
+            ref={quickParseRef}
             value={quickParseInput}
             onChangeText={setQuickParseInput}
             placeholder={t("quickParsePlaceholder")}

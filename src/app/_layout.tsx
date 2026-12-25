@@ -1,4 +1,4 @@
-import { Stack } from "expo-router";
+import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
@@ -12,13 +12,25 @@ import { UpdateProvider } from "../context/UpdateContext";
 void SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootNavigator() {
-  const { isReady } = useTracker();
+  const { isReady, state } = useTracker();
+  const router = useRouter();
+  const segments = useSegments();
 
   useEffect(() => {
     if (isReady) {
       void SplashScreen.hideAsync().catch(() => {});
     }
   }, [isReady]);
+
+  useEffect(() => {
+    if (!isReady) return;
+    const inOnboarding = segments[0] === "onboarding";
+    if (!state.hasCompletedOnboarding && !inOnboarding) {
+      router.replace("/onboarding");
+    } else if (state.hasCompletedOnboarding && inOnboarding) {
+      router.replace("/(tabs)");
+    }
+  }, [isReady, state.hasCompletedOnboarding, segments, router]);
 
   if (!isReady) {
     return null;
@@ -33,6 +45,10 @@ function RootNavigator() {
         }}
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="onboarding"
+          options={{ headerShown: false, animation: "fade" }}
+        />
       </Stack>
       <MajorUpdateModal />
     </UpdateProvider>

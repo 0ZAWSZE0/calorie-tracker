@@ -72,6 +72,7 @@ export default function TodayScreen() {
     toggleFavoriteFood,
     setDayMacroMode,
     clearAllData,
+    reopenOnboarding,
     t,
   } = useTracker();
 
@@ -80,6 +81,8 @@ export default function TodayScreen() {
   const [showShareModal, setShowShareModal] = useState(false);
   const [editingEntry, setEditingEntry] = useState<MealEntry | null>(null);
   const [showAddMeal, setShowAddMeal] = useState(false);
+  const [focusQuickParse, setFocusQuickParse] = useState(false);
+  const [starterDismissed, setStarterDismissed] = useState(false);
   const [addMealCategory, setAddMealCategory] = useState<MealCategory>("Breakfast");
   const [addMealPrefill, setAddMealPrefill] = useState<AddMealPrefill | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
@@ -197,13 +200,14 @@ export default function TodayScreen() {
     [state.entriesByDate, selectedDate]
   );
 
-  const openAddMealSheet = (category?: MealCategory) => {
+  const openAddMealSheet = (category?: MealCategory, autoQuickParse = false) => {
     const defaultCat =
       category ??
       MEAL_CATEGORIES.find((cat) => groupedEntries[cat].length === 0) ??
       "Breakfast";
     setAddMealPrefill(null);
     setAddMealCategory(defaultCat);
+    setFocusQuickParse(autoQuickParse);
     setShowAddMeal(true);
   };
 
@@ -387,6 +391,29 @@ export default function TodayScreen() {
                 ]}
               >
                 <Text style={styles.sampleClearText}>{t("clearSampleButton")}</Text>
+              </Pressable>
+            </View>
+          ) : null}
+
+          {state.hasCompletedOnboarding && !state.profile ? (
+            <View style={styles.setupBanner}>
+              <View style={styles.setupBannerLeft}>
+                <Ionicons name="sparkles-outline" size={15} color={COLORS.accent} />
+                <Text style={styles.setupBannerText} numberOfLines={1}>
+                  {t("obTodaySetupBanner")}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={reopenOnboarding}
+                style={({ pressed }) => [
+                  styles.setupBannerBtn,
+                  pressed && styles.groupAddPressed,
+                ]}
+              >
+                <Text style={styles.setupBannerBtnText}>
+                  {t("obTodaySetupBannerAction")}
+                </Text>
               </Pressable>
             </View>
           ) : null}
@@ -833,6 +860,69 @@ export default function TodayScreen() {
               ) : null}
             </View>
 
+            {entries.length === 0 && !starterDismissed ? (
+              <View style={styles.starterCard}>
+                <View style={styles.starterHeaderRow}>
+                  <View style={styles.starterTextCol}>
+                    <Text style={styles.starterTitle}>{t("obFirstMealTitle")}</Text>
+                    <Text style={styles.starterSubtitle}>{t("obFirstMealSubtitle")}</Text>
+                  </View>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={t("cancelButton")}
+                    onPress={() => setStarterDismissed(true)}
+                    style={({ pressed }) => [
+                      styles.starterCloseBtn,
+                      pressed && styles.actionPressed,
+                    ]}
+                  >
+                    <Ionicons name="close" size={15} color={COLORS.muted} />
+                  </Pressable>
+                </View>
+                <View style={styles.starterPillsRow}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openAddMealSheet(undefined, true)}
+                    style={({ pressed }) => [
+                      styles.starterPillPrimary,
+                      pressed && styles.primaryBtnPressed,
+                    ]}
+                  >
+                    <Ionicons name="sparkles-outline" size={13} color="#FFFFFF" />
+                    <Text style={styles.starterPillPrimaryText} numberOfLines={1}>
+                      {t("obFirstMealQuickParse")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => setShowFoodLibrary(true)}
+                    style={({ pressed }) => [
+                      styles.starterPill,
+                      pressed && styles.groupAddPressed,
+                    ]}
+                  >
+                    <Ionicons name="book-outline" size={13} color={COLORS.accent} />
+                    <Text style={styles.starterPillText} numberOfLines={1}>
+                      {t("foodLibraryButton")}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => openAddMealSheet(undefined, false)}
+                    style={({ pressed }) => [
+                      styles.starterPill,
+                      pressed && styles.groupAddPressed,
+                    ]}
+                  >
+                    <Ionicons name="add-outline" size={14} color={COLORS.accent} />
+                    <Text style={styles.starterPillText} numberOfLines={1}>
+                      {t("todayLogMealButton")}
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            ) : null}
+
             <View style={styles.groupsStack}>
               {MEAL_CATEGORIES.map((cat, idx) => {
                 const badgeColor = CATEGORY_COLORS[cat];
@@ -955,10 +1045,12 @@ export default function TodayScreen() {
         visible={showAddMeal}
         defaultCategory={addMealCategory}
         prefill={addMealPrefill}
+        focusQuickParse={focusQuickParse}
         suggestions={quickSuggestions}
         onClose={() => {
           setShowAddMeal(false);
           setAddMealPrefill(null);
+          setFocusQuickParse(false);
         }}
         onAddMeal={handleAddMealFromSheet}
         onOpenLibrary={() => setShowFoodLibrary(true)}
@@ -1082,6 +1174,116 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: COLORS.infoText,
+  },
+  setupBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+  },
+  setupBannerLeft: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  setupBannerText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.accent,
+  },
+  setupBannerBtn: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  setupBannerBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  starterCard: {
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    gap: 8,
+  },
+  starterHeaderRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  starterTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  starterTitle: {
+    fontSize: 13,
+    fontWeight: "800",
+    color: COLORS.text,
+  },
+  starterSubtitle: {
+    fontSize: 11,
+    color: COLORS.muted,
+    lineHeight: 15,
+  },
+  starterCloseBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: RADII.pill,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  starterPillsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  starterPillPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+  },
+  starterPillPrimaryText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  starterPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.surface,
+  },
+  starterPillText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.accent,
   },
   heroCard: {
     paddingVertical: 12,
