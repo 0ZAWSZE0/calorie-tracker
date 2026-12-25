@@ -297,3 +297,43 @@ export function applyMacroCycling(
     fatG: Math.max(20, baseTargets.fatG - fatReductionG),
   };
 }
+
+export interface MealDraftNumericStrings {
+  calories: string;
+  protein: string;
+  carbs: string;
+  fat: string;
+  fiber: string;
+  sodium: string;
+}
+
+/** Scales numeric draft strings by a portion factor while preserving empty/unparseable fields. */
+export function scaleMealDraftValues(
+  draft: MealDraftNumericStrings,
+  factor: number
+): MealDraftNumericStrings {
+  if (!Number.isFinite(factor) || factor <= 0) return draft;
+
+  const scaleField = (
+    raw: string,
+    opts: { min: number; max: number; round: "int" | "1dec"; strictPositive?: boolean }
+  ): string => {
+    const trimmed = raw.trim();
+    if (!trimmed) return raw;
+    const n = Number(trimmed);
+    if (!Number.isFinite(n)) return raw;
+    if (opts.strictPositive ? n <= 0 : n < 0) return raw;
+    const scaled =
+      opts.round === "int" ? Math.round(n * factor) : Math.round(n * factor * 10) / 10;
+    return String(Math.max(opts.min, Math.min(opts.max, scaled)));
+  };
+
+  return {
+    calories: scaleField(draft.calories, { min: 1, max: 5000, round: "int", strictPositive: true }),
+    protein: scaleField(draft.protein, { min: 0, max: MAX_MACRO_GRAMS, round: "1dec" }),
+    carbs: scaleField(draft.carbs, { min: 0, max: MAX_MACRO_GRAMS, round: "1dec" }),
+    fat: scaleField(draft.fat, { min: 0, max: MAX_MACRO_GRAMS, round: "1dec" }),
+    fiber: scaleField(draft.fiber, { min: 0, max: MAX_FIBER_GRAMS, round: "1dec" }),
+    sodium: scaleField(draft.sodium, { min: 0, max: MAX_SODIUM_MG, round: "int" }),
+  };
+}

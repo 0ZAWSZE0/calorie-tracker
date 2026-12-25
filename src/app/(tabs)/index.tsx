@@ -22,9 +22,10 @@ import {
   WATER_COLORS,
 } from "../../constants/theme";
 import { GOAL_NAME_KEY_MAP, useTracker } from "../../context/TrackerContext";
-import { isMinorOverage, sumDayCalories } from "../../lib/calendar";
+import { calculateLoggingStreak, isMinorOverage, sumDayCalories } from "../../lib/calendar";
 import { confirmAction } from "../../lib/confirm";
 import { getPreviousDayMealsSummary } from "../../lib/copyMeals";
+import { getTodayISO, suggestMealCategoryByHour } from "../../lib/date";
 import { sumDayExerciseCalories } from "../../lib/exercise";
 import { calculateFastingProgress, formatDurationHM } from "../../lib/fasting";
 import { scaleFoodByGrams, scaleStarterFood, type StarterFoodItem } from "../../lib/foodLibrary";
@@ -87,6 +88,7 @@ export default function TodayScreen() {
   const [addMealPrefill, setAddMealPrefill] = useState<AddMealPrefill | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
   const [showFoodLibrary, setShowFoodLibrary] = useState(false);
+  const [libraryInitialCategory, setLibraryInitialCategory] = useState<MealCategory | null>(null);
   const [showCombosModal, setShowCombosModal] = useState(false);
   const [activeHabit, setActiveHabit] = useState<HabitSheetKey>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -200,15 +202,54 @@ export default function TodayScreen() {
     [state.entriesByDate, selectedDate]
   );
 
+  const currentStreak = useMemo(
+    () => calculateLoggingStreak(state.entriesByDate, getTodayISO()),
+    [state.entriesByDate]
+  );
+
   const openAddMealSheet = (category?: MealCategory, autoQuickParse = false) => {
     const defaultCat =
       category ??
-      MEAL_CATEGORIES.find((cat) => groupedEntries[cat].length === 0) ??
-      "Breakfast";
+      (selectedDate === getTodayISO()
+        ? suggestMealCategoryByHour(new Date().getHours())
+        : (MEAL_CATEGORIES.find((cat) => groupedEntries[cat].length === 0) ?? "Breakfast"));
     setAddMealPrefill(null);
     setAddMealCategory(defaultCat);
     setFocusQuickParse(autoQuickParse);
     setShowAddMeal(true);
+  };
+
+  const handleAddMealsBatchFromSheet = (
+    items: Array<{ name: string; calories: number; category: MealCategory } & MacroNutrients>
+  ) => {
+    if (items.length === 0) return;
+    const created: MealEntry[] = [];
+    for (const item of items) {
+      created.push(addMeal({ ...item, date: selectedDate }));
+    }
+    const total = sumDayCalories(created);
+    setUndoToast({
+      text: t("quickParseBatchAddedStatus", { count: created.length, calories: total }),
+      onUndo: () => {
+        for (const entry of created) {
+          deleteMeal(selectedDate, entry.id);
+        }
+        setUndoToast(null);
+      },
+    });
+  };
+
+  const handleDuplicateMeal = (
+    payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
+  ) => {
+    const created = addMeal({ ...payload, date: selectedDate });
+    setUndoToast({
+      text: t("duplicatedMealStatus", { name: payload.name, calories: payload.calories }),
+      onUndo: () => {
+        deleteMeal(selectedDate, created.id);
+        setUndoToast(null);
+      },
+    });
   };
 
   const handleAddMealFromSheet = (
@@ -233,17 +274,19 @@ export default function TodayScreen() {
   const handleSelectLibraryFood = (
     item: StarterFoodItem,
     multiplier: number,
-    customGrams?: number
+    customGrams?: number,
+    categoryOverride?: MealCategory
   ) => {
     const scaled =
       typeof customGrams === "number"
         ? scaleFoodByGrams(item, customGrams, language)
         : scaleStarterFood(item, multiplier, language);
-    setAddMealCategory(item.category);
+    const targetCat = categoryOverride ?? item.category;
+    setAddMealCategory(targetCat);
     setAddMealPrefill({
       name: scaled.name,
       calories: scaled.calories,
-      category: item.category,
+      category: targetCat,
       proteinG: scaled.proteinG,
       carbsG: scaled.carbsG,
       fatG: scaled.fatG,
@@ -254,16 +297,18 @@ export default function TodayScreen() {
   const handleQuickAddLibraryFood = (
     item: StarterFoodItem,
     multiplier: number,
-    customGrams?: number
+    customGrams?: number,
+    categoryOverride?: MealCategory
   ) => {
     const scaled =
       typeof customGrams === "number"
         ? scaleFoodByGrams(item, customGrams, language)
         : scaleStarterFood(item, multiplier, language);
+    const targetCat = categoryOverride ?? item.category;
     const created = addMeal({
       name: scaled.name,
       calories: scaled.calories,
-      category: item.category,
+      category: targetCat,
       date: selectedDate,
       proteinG: scaled.proteinG,
       carbsG: scaled.carbsG,
@@ -499,6 +544,14 @@ export default function TodayScreen() {
                       {t(dayMode === "training" ? "dayModeTraining" : "dayModeRest")}
                     </Text>
                   </Pressable>
+                  {currentStreak >= 2 ? (
+                    <View style={styles.streakPill}>
+                      <Ionicons name="flame" size={11} color={COLORS.warning} />
+                      <Text style={styles.streakPillText} numberOfLines={1}>
+                        {t("todayStreakPill", { days: currentStreak })}
+                      </Text>
+                    </View>
+                  ) : null}
                 </View>
                 <View style={styles.breakdownRow}>
                   <Text style={styles.breakdownLabel}>{t("foodLabelShort")}</Text>
@@ -508,8 +561,13 @@ export default function TodayScreen() {
                 </View>
                 <View style={styles.breakdownRow}>
                   <Text style={styles.breakdownLabel}>{t("exerciseLabelShort")}</Text>
-                  <Text style={[styles.breakdownValue, styles.burnedAccentText]}>
-                    -{burned} {t("unitKcal")}
+                  <Text
+                    style={[
+                      styles.breakdownValue,
+                      burned > 0 && styles.burnedAccentText,
+                    ]}
+                  >
+                    {burned > 0 ? `-${burned}` : "0"} {t("unitKcal")}
                   </Text>
                 </View>
                 <View style={[styles.breakdownRow, styles.breakdownDivider]}>
@@ -781,7 +839,10 @@ export default function TodayScreen() {
 
             <Pressable
               accessibilityRole="button"
-              onPress={() => setShowFoodLibrary(true)}
+              onPress={() => {
+                setLibraryInitialCategory(null);
+                setShowFoodLibrary(true);
+              }}
               style={({ pressed }) => [styles.actionTile, pressed && styles.actionPressed]}
             >
               <Ionicons name="book-outline" size={18} color={COLORS.accent} />
@@ -895,7 +956,10 @@ export default function TodayScreen() {
                   </Pressable>
                   <Pressable
                     accessibilityRole="button"
-                    onPress={() => setShowFoodLibrary(true)}
+                    onPress={() => {
+                      setLibraryInitialCategory(null);
+                      setShowFoodLibrary(true);
+                    }}
                     style={({ pressed }) => [
                       styles.starterPill,
                       pressed && styles.groupAddPressed,
@@ -1053,7 +1117,11 @@ export default function TodayScreen() {
           setFocusQuickParse(false);
         }}
         onAddMeal={handleAddMealFromSheet}
-        onOpenLibrary={() => setShowFoodLibrary(true)}
+        onAddMealsBatch={handleAddMealsBatchFromSheet}
+        onOpenLibrary={() => {
+          setLibraryInitialCategory(addMealCategory);
+          setShowFoodLibrary(true);
+        }}
         onOpenCombos={() => setShowCombosModal(true)}
       />
 
@@ -1072,6 +1140,7 @@ export default function TodayScreen() {
         entry={editingEntry}
         onClose={() => setEditingEntry(null)}
         onSave={(entryId, updates) => updateMeal(selectedDate, entryId, updates)}
+        onDuplicate={handleDuplicateMeal}
         onDelete={(entryId) => deleteMeal(selectedDate, entryId)}
       />
 
@@ -1086,7 +1155,11 @@ export default function TodayScreen() {
 
       <FoodLibraryModal
         visible={showFoodLibrary}
-        onClose={() => setShowFoodLibrary(false)}
+        initialCategory={libraryInitialCategory}
+        onClose={() => {
+          setShowFoodLibrary(false);
+          setLibraryInitialCategory(null);
+        }}
         onSelectFood={handleSelectLibraryFood}
         onQuickAddFood={handleQuickAddLibraryFood}
       />
@@ -1434,6 +1507,22 @@ const styles = StyleSheet.create({
   },
   dayModePillTextActive: {
     color: COLORS.infoText,
+  },
+  streakPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADII.pill,
+    backgroundColor: "#FFFBEB",
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+  },
+  streakPillText: {
+    fontSize: 10,
+    fontWeight: "700",
+    color: "#B45309",
   },
   macroSummaryRow: {
     marginTop: 10,

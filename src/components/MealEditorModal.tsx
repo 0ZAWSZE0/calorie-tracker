@@ -4,6 +4,7 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -13,13 +14,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CATEGORY_COLORS, COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
 import type { TranslationKey } from "../lib/i18n";
-import { parseMacroInputs } from "../lib/macros";
+import { parseMacroInputs, scaleMealDraftValues } from "../lib/macros";
 import {
   MEAL_CATEGORIES,
   type MacroNutrients,
   type MealCategory,
   type MealEntry,
 } from "../types/tracker";
+
+const SCALE_FACTORS = [0.5, 1.5, 2] as const;
 
 interface MealEditorModalProps {
   entry: MealEntry | null;
@@ -28,6 +31,9 @@ interface MealEditorModalProps {
     entryId: string,
     updates: { name: string; calories: number; category: MealCategory } & MacroNutrients
   ) => void;
+  onDuplicate?: (
+    payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
+  ) => void;
   onDelete: (entryId: string) => void;
 }
 
@@ -35,6 +41,7 @@ export function MealEditorModal({
   entry,
   onClose,
   onSave,
+  onDuplicate,
   onDelete,
 }: MealEditorModalProps) {
   const { getCategoryLabel, t } = useTracker();
@@ -67,35 +74,63 @@ export function MealEditorModal({
     return null;
   }
 
-  const handleSave = () => {
+  const buildValidatedPayload = () => {
     const trimmedName = name.trim();
     const parsedCalories = Number.parseInt(calories.trim(), 10);
 
     if (!trimmedName) {
       setErrorKey("errorFoodNameRequired");
-      return;
+      return null;
     }
     if (!Number.isInteger(parsedCalories) || parsedCalories < 1 || parsedCalories > 5000) {
       setErrorKey("errorCaloriesRange");
-      return;
+      return null;
     }
     if (!MEAL_CATEGORIES.includes(category)) {
       setErrorKey("errorCategoryInvalid");
-      return;
+      return null;
     }
 
     const macroResult = parseMacroInputs(protein, carbs, fat, fiber, sodium);
     if (macroResult.errorKey) {
       setErrorKey(macroResult.errorKey);
-      return;
+      return null;
     }
 
-    onSave(entry.id, {
+    return {
       name: trimmedName,
       calories: parsedCalories,
       category,
       ...macroResult.macros,
-    });
+    };
+  };
+
+  const handleScale = (factor: number) => {
+    const scaled = scaleMealDraftValues(
+      { calories, protein, carbs, fat, fiber, sodium },
+      factor
+    );
+    setCalories(scaled.calories);
+    setProtein(scaled.protein);
+    setCarbs(scaled.carbs);
+    setFat(scaled.fat);
+    setFiber(scaled.fiber);
+    setSodium(scaled.sodium);
+    if (errorKey) setErrorKey("");
+  };
+
+  const handleSave = () => {
+    const payload = buildValidatedPayload();
+    if (!payload) return;
+    onSave(entry.id, payload);
+    onClose();
+  };
+
+  const handleDuplicate = () => {
+    if (!onDuplicate) return;
+    const payload = buildValidatedPayload();
+    if (!payload) return;
+    onDuplicate(payload);
     onClose();
   };
 
@@ -110,6 +145,11 @@ export function MealEditorModal({
         <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
           <Text style={styles.title}>{t("editMealHeading")}</Text>
 
+          <ScrollView
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetScrollContent}
+            keyboardShouldPersistTaps="handled"
+          >
           <View style={styles.field}>
             <Text style={styles.label}>{t("foodNameLabel")}</Text>
             <TextInput
@@ -138,6 +178,19 @@ export function MealEditorModal({
               placeholderTextColor={COLORS.muted}
               style={styles.input}
             />
+            <View style={styles.scaleRow}>
+              <Text style={styles.scaleLabel}>{t("mealScaleLabel")}</Text>
+              {SCALE_FACTORS.map((factor) => (
+                <Pressable
+                  key={factor}
+                  accessibilityRole="button"
+                  onPress={() => handleScale(factor)}
+                  style={({ pressed }) => [styles.scaleChip, pressed && styles.scaleChipPressed]}
+                >
+                  <Text style={styles.scaleChipText}>{factor}×</Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
 
           <View style={styles.field}>
@@ -252,24 +305,38 @@ export function MealEditorModal({
           {errorKey ? <Text style={styles.error}>{t(errorKey)}</Text> : null}
 
           <View style={styles.actions}>
-            <Pressable
-              onPress={() => {
-                onDelete(entry.id);
-                onClose();
-              }}
-              style={({ pressed }) => [styles.btn, styles.deleteBtn, pressed && styles.deletePressed]}
-            >
-              <Text style={styles.deleteText}>{t("deleteEntryButton")}</Text>
-            </Pressable>
+            <View style={styles.leftActions}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  onDelete(entry.id);
+                  onClose();
+                }}
+                style={({ pressed }) => [styles.btn, styles.deleteBtn, pressed && styles.deletePressed]}
+              >
+                <Text style={styles.deleteText}>{t("deleteEntryButton")}</Text>
+              </Pressable>
+              {onDuplicate ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={handleDuplicate}
+                  style={({ pressed }) => [styles.btn, styles.dupBtn, pressed && styles.dupPressed]}
+                >
+                  <Text style={styles.dupText}>{t("duplicateEntryButton")}</Text>
+                </Pressable>
+              ) : null}
+            </View>
 
             <View style={styles.rightActions}>
               <Pressable
+                accessibilityRole="button"
                 onPress={onClose}
                 style={({ pressed }) => [styles.btn, styles.cancelBtn, pressed && styles.cancelPressed]}
               >
                 <Text style={styles.cancelText}>{t("cancelButton")}</Text>
               </Pressable>
               <Pressable
+                accessibilityRole="button"
                 onPress={handleSave}
                 style={({ pressed }) => [styles.btn, styles.saveBtn, pressed && styles.savePressed]}
               >
@@ -277,6 +344,7 @@ export function MealEditorModal({
               </Pressable>
             </View>
           </View>
+          </ScrollView>
         </View>
       </KeyboardAvoidingView>
     </Modal>
@@ -290,14 +358,53 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   sheet: {
+    maxHeight: "86%",
     backgroundColor: COLORS.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
     paddingBottom: 28,
-    gap: 12,
+    gap: 10,
     borderTopWidth: 1,
     borderColor: COLORS.border,
+  },
+  sheetScroll: {
+    flexGrow: 0,
+  },
+  sheetScrollContent: {
+    gap: 12,
+    paddingBottom: 4,
+  },
+  scaleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 6,
+    marginTop: 2,
+  },
+  scaleLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  scaleChip: {
+    minHeight: 28,
+    minWidth: 42,
+    paddingHorizontal: 9,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.infoBg,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scaleChipPressed: {
+    opacity: 0.78,
+  },
+  scaleChipText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.infoText,
   },
   title: {
     fontSize: 17,
@@ -379,9 +486,27 @@ const styles = StyleSheet.create({
     marginTop: 4,
     flexWrap: "wrap",
   },
+  leftActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
   rightActions: {
     flexDirection: "row",
     gap: 8,
+  },
+  dupBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+  },
+  dupPressed: {
+    backgroundColor: "#D5EDE0",
+  },
+  dupText: {
+    fontSize: 13,
+    fontWeight: "700",
+    color: COLORS.accent,
   },
   btn: {
     minHeight: 42,

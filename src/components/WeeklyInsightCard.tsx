@@ -3,6 +3,7 @@ import React, { useMemo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { isMinorOverage } from "../lib/calendar";
 import { calculateWeeklyInsight } from "../lib/insights";
 import { AppCard } from "./AppCard";
 
@@ -46,6 +47,10 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
         : insight.avgGoalDelta > 0
           ? t("insightVsGoalOver", { delta: insight.avgGoalDelta })
           : t("insightVsGoalExact");
+
+  const isWeeklyMinorOver =
+    insight.weeklyBalanceKcal < 0 &&
+    isMinorOverage(insight.weeklyNetKcal, insight.weeklyBudgetKcal);
 
   const toneColors =
     insight.tone === "positive"
@@ -109,7 +114,11 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
             <Text
               style={[
                 styles.budgetBadge,
-                insight.weeklyBalanceKcal >= 0 ? styles.budgetUnder : styles.budgetOver,
+                insight.weeklyBalanceKcal >= 0
+                  ? styles.budgetUnder
+                  : isWeeklyMinorOver
+                    ? styles.budgetMinorOver
+                    : styles.budgetOver,
               ]}
             >
               {insight.weeklyBalanceKcal >= 0
@@ -136,7 +145,11 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
                       : 0
                   }%`,
                   backgroundColor:
-                    insight.weeklyBalanceKcal >= 0 ? COLORS.accent : COLORS.danger,
+                    insight.weeklyBalanceKcal >= 0
+                      ? COLORS.accent
+                      : isWeeklyMinorOver
+                        ? COLORS.warning
+                        : COLORS.danger,
                 },
               ]}
             />
@@ -239,6 +252,9 @@ const styles = StyleSheet.create({
   },
   budgetUnder: {
     color: COLORS.accent,
+  },
+  budgetMinorOver: {
+    color: COLORS.warning,
   },
   budgetOver: {
     color: COLORS.danger,

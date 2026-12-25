@@ -41,7 +41,13 @@ import {
   customFoodToStarterItem,
   sanitizeCustomFoods,
 } from "../src/lib/customFoods";
-import { clampDateToToday, isFutureISODate, shiftISODate, shiftMonthKey } from "../src/lib/date";
+import {
+  clampDateToToday,
+  isFutureISODate,
+  shiftISODate,
+  shiftMonthKey,
+  suggestMealCategoryByHour,
+} from "../src/lib/date";
 import {
   estimateExerciseCalories,
   sanitizeExerciseByDate,
@@ -72,6 +78,7 @@ import {
   hasMacroValues,
   parseMacroInputs,
   sanitizeOptionalMacros,
+  scaleMealDraftValues,
   sumDayMacros,
 } from "../src/lib/macros";
 import {
@@ -85,7 +92,11 @@ import {
   summarizeComboNutrition,
 } from "../src/lib/mealTemplates";
 import { calculateCaloriePlan } from "../src/lib/planner";
-import { parseQuickMealText } from "../src/lib/quickParse";
+import {
+  parseQuickMealBatch,
+  parseQuickMealText,
+  splitQuickMealClauses,
+} from "../src/lib/quickParse";
 import {
   createDefaultSyncMeta,
   localStore,
@@ -1335,4 +1346,80 @@ test("onboarding helpers suggest water, validate direction hints, infer upgrade 
   assert.equal(committed.plannedGoalType, "loseFast");
   assert.equal(committed.goalByDate["2026-12-25"], committed.goal);
   assert.ok(committed.goal >= 1200 && committed.goal < 2000);
+});
+
+test("multi-item quick parse batches, time-smart meal category, and meal draft portion scaler work cleanly", () => {
+  // Clause splitting across EN/ZH separators
+  assert.deepEqual(splitQuickMealClauses("200g rice, 2 egg"), ["200g rice", "2 egg"]);
+  assert.deepEqual(splitQuickMealClauses("200g 米饭、2 鸡蛋"), ["200g 米饭", "2 鸡蛋"]);
+  assert.deepEqual(splitQuickMealClauses("150g 鸡胸肉 + 250ml 牛奶"), ["150g 鸡胸肉", "250ml 牛奶"]);
+  assert.deepEqual(splitQuickMealClauses("1 苹果和1 香蕉"), ["1 苹果", "1 香蕉"]);
+  assert.deepEqual(splitQuickMealClauses("   "), []);
+
+  // Batch parsing totals & single-item null fallback
+  assert.equal(parseQuickMealBatch("200g rice", "en"), null);
+
+  const enBatch = parseQuickMealBatch("200g rice, 2 egg", "en");
+  assert.ok(enBatch);
+  assert.equal(enBatch.items.length, 2);
+  assert.equal(enBatch.totalCalories, enBatch.items[0].calories + enBatch.items[1].calories);
+  assert.equal(
+    enBatch.totalProteinG,
+    Math.round((enBatch.items[0].proteinG + enBatch.items[1].proteinG) * 10) / 10
+  );
+
+  const zhBatch = parseQuickMealBatch("200g 米饭、2 鸡蛋", "zh-CN");
+  assert.ok(zhBatch);
+  assert.equal(zhBatch.items.length, 2);
+  assert.ok(zhBatch.totalCalories > 250);
+
+  const plusBatch = parseQuickMealBatch("150g 鸡胸肉 + 250ml 牛奶", "zh-CN");
+  assert.ok(plusBatch);
+  assert.equal(plusBatch.items.length, 2);
+
+  const heBatch = parseQuickMealBatch("1 苹果和1 香蕉", "zh-CN");
+  assert.ok(heBatch);
+  assert.equal(heBatch.items.length, 2);
+
+  // Time-smart default meal category
+  assert.equal(suggestMealCategoryByHour(7), "Breakfast");
+  assert.equal(suggestMealCategoryByHour(12), "Lunch");
+  assert.equal(suggestMealCategoryByHour(15), "Snack");
+  assert.equal(suggestMealCategoryByHour(19), "Dinner");
+  assert.equal(suggestMealCategoryByHour(23), "Snack");
+  assert.equal(suggestMealCategoryByHour(2), "Snack");
+
+  // Meal draft portion scaling (0.5x / 1.5x / 2x, bounds & empty preservation)
+  const baseDraft = {
+    calories: "400",
+    protein: "25.5",
+    carbs: "40",
+    fat: "12.2",
+    fiber: "",
+    sodium: "500",
+  };
+  assert.deepEqual(scaleMealDraftValues(baseDraft, 0.5), {
+    calories: "200",
+    protein: "12.8",
+    carbs: "20",
+    fat: "6.1",
+    fiber: "",
+    sodium: "250",
+  });
+  assert.deepEqual(scaleMealDraftValues(baseDraft, 1.5), {
+    calories: "600",
+    protein: "38.3",
+    carbs: "60",
+    fat: "18.3",
+    fiber: "",
+    sodium: "750",
+  });
+  assert.deepEqual(
+    scaleMealDraftValues(
+      { calories: "3500", protein: "600", carbs: "100", fat: "50", fiber: "150", sodium: "15000" },
+      2
+    ),
+    { calories: "5000", protein: "1000", carbs: "200", fat: "100", fiber: "200", sodium: "20000" }
+  );
+  assert.deepEqual(scaleMealDraftValues(baseDraft, 0), baseDraft);
 });

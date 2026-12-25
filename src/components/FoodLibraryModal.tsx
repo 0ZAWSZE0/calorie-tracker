@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { MEAL_CATEGORIES, type MealCategory } from "../types/tracker";
 import { customFoodToStarterItem } from "../lib/customFoods";
 import {
   FOOD_GROUPS,
@@ -60,21 +61,36 @@ const SOURCE_LABEL_KEYS: Record<FoodDataSource, TranslationKey> = {
 
 interface FoodLibraryModalProps {
   visible: boolean;
+  initialCategory?: MealCategory | null;
   onClose: () => void;
-  onSelectFood: (item: StarterFoodItem, multiplier: number, customGrams?: number) => void;
-  onQuickAddFood: (item: StarterFoodItem, multiplier: number, customGrams?: number) => void;
+  onSelectFood: (
+    item: StarterFoodItem,
+    multiplier: number,
+    customGrams?: number,
+    categoryOverride?: MealCategory
+  ) => void;
+  onQuickAddFood: (
+    item: StarterFoodItem,
+    multiplier: number,
+    customGrams?: number,
+    categoryOverride?: MealCategory
+  ) => void;
 }
 
 export function FoodLibraryModal({
   visible,
+  initialCategory = null,
   onClose,
   onSelectFood,
   onQuickAddFood,
 }: FoodLibraryModalProps) {
-  const { language, state, deleteCustomFood, t } = useTracker();
+  const { language, state, deleteCustomFood, getCategoryLabel, t } = useTracker();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState("");
   const [groupFilter, setGroupFilter] = useState<LibraryGroupFilter>("All");
+  const [targetCategory, setTargetCategory] = useState<MealCategory | "auto">(
+    initialCategory ?? "auto"
+  );
   const [portionMode, setPortionMode] = useState<PortionMode>("multiplier");
   const [multiplier, setMultiplier] = useState<number>(1);
   const [customGramsInput, setCustomGramsInput] = useState("100");
@@ -84,11 +100,12 @@ export function FoodLibraryModal({
     if (!visible) return;
     setQuery("");
     setGroupFilter("All");
+    setTargetCategory(initialCategory ?? "auto");
     setPortionMode("multiplier");
     setMultiplier(1);
     setCustomGramsInput("100");
     setShowCustomModal(false);
-  }, [visible]);
+  }, [visible, initialCategory]);
 
   const customStarterItems = useMemo(
     () => state.customFoods.map(customFoodToStarterItem),
@@ -234,6 +251,35 @@ export function FoodLibraryModal({
               })}
             </ScrollView>
 
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.targetCatRow}
+              style={styles.filterScroll}
+            >
+              <Text style={styles.targetCatLabel}>{t("foodLibraryLogToLabel")}</Text>
+              {(["auto", ...MEAL_CATEGORIES] as const).map((cat) => {
+                const selected = targetCategory === cat;
+                return (
+                  <Pressable
+                    key={cat}
+                    accessibilityRole="button"
+                    onPress={() => setTargetCategory(cat)}
+                    style={[styles.targetCatChip, selected && styles.targetCatChipActive]}
+                  >
+                    <Text
+                      style={[
+                        styles.targetCatChipText,
+                        selected && styles.targetCatChipTextActive,
+                      ]}
+                    >
+                      {cat === "auto" ? t("foodLibraryTargetAuto") : getCategoryLabel(cat)}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
           <View style={styles.portionRow}>
             <View style={styles.portionGroup}>
               {SERVING_MULTIPLIERS.map((mult) => {
@@ -314,6 +360,7 @@ export function FoodLibraryModal({
             ListEmptyComponent={<Text style={styles.emptyText}>{t("foodLibraryEmpty")}</Text>}
             renderItem={({ item }) => {
               const { scaled, gramsArg } = resolveScaled(item);
+              const catOverride = targetCategory === "auto" ? undefined : targetCategory;
               const unitLabel = item.state === "drink" ? "ml" : "g";
               const portionText =
                 portionMode === "per100"
@@ -332,7 +379,7 @@ export function FoodLibraryModal({
                 <View style={styles.rowCard}>
                   <Pressable
                     onPress={() => {
-                      onSelectFood(item, multiplier, gramsArg);
+                      onSelectFood(item, multiplier, gramsArg, catOverride);
                       onClose();
                     }}
                     accessibilityRole="button"
@@ -447,7 +494,7 @@ export function FoodLibraryModal({
                     ) : null}
                     <Pressable
                       onPress={() => {
-                        onQuickAddFood(item, multiplier, gramsArg);
+                        onQuickAddFood(item, multiplier, gramsArg, catOverride);
                         onClose();
                       }}
                       accessibilityRole="button"
@@ -588,6 +635,41 @@ const styles = StyleSheet.create({
   },
   filterChipTextActive: {
     color: COLORS.accent,
+  },
+  targetCatRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingVertical: 1,
+  },
+  targetCatLabel: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+    marginRight: 2,
+  },
+  targetCatChip: {
+    minHeight: 28,
+    paddingHorizontal: 9,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surface,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  targetCatChipActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  targetCatChipText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  targetCatChipTextActive: {
+    color: "#FFFFFF",
+    fontWeight: "700",
   },
   portionRow: {
     flexDirection: "row",

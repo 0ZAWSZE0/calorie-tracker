@@ -6,7 +6,7 @@ import { useTracker } from "../context/TrackerContext";
 import { customFoodToStarterItem } from "../lib/customFoods";
 import type { TranslationKey } from "../lib/i18n";
 import { analyzeNutritionLabel, parseMacroInputs } from "../lib/macros";
-import { parseQuickMealText, type ParsedQuickMeal } from "../lib/quickParse";
+import { parseQuickMealBatch, parseQuickMealText, type ParsedQuickMeal } from "../lib/quickParse";
 import {
   MEAL_CATEGORIES,
   type MacroNutrients,
@@ -37,6 +37,9 @@ interface AddMealModalProps {
   onAddMeal: (
     payload: { name: string; calories: number; category: MealCategory } & MacroNutrients
   ) => void;
+  onAddMealsBatch?: (
+    items: Array<{ name: string; calories: number; category: MealCategory } & MacroNutrients>
+  ) => void;
   onOpenLibrary: () => void;
   onOpenCombos: () => void;
 }
@@ -49,6 +52,7 @@ export function AddMealModal({
   suggestions,
   onClose,
   onAddMeal,
+  onAddMealsBatch,
   onOpenLibrary,
   onOpenCombos,
 }: AddMealModalProps) {
@@ -110,9 +114,17 @@ export function AddMealModal({
     [state.customFoods]
   );
 
-  const quickParseMatches = useMemo(
-    () => parseQuickMealText(quickParseInput, language, customStarterItems, 3),
+  const quickParseBatch = useMemo(
+    () => parseQuickMealBatch(quickParseInput, language, customStarterItems),
     [quickParseInput, language, customStarterItems]
+  );
+
+  const quickParseMatches = useMemo(
+    () =>
+      quickParseBatch
+        ? []
+        : parseQuickMealText(quickParseInput, language, customStarterItems, 3),
+    [quickParseBatch, quickParseInput, language, customStarterItems]
   );
 
   const handleApplyParsedMeal = (match: ParsedQuickMeal) => {
@@ -125,6 +137,40 @@ export function AddMealModal({
     setShowMacros(true);
     setErrorKey("");
     setQuickParseInput("");
+  };
+
+  const handleQuickLogParsedMeal = (match: ParsedQuickMeal) => {
+    onAddMeal({
+      name: match.name,
+      calories: match.calories,
+      category,
+      proteinG: match.proteinG,
+      carbsG: match.carbsG,
+      fatG: match.fatG,
+    });
+    setQuickParseInput("");
+    onClose();
+  };
+
+  const handleAddParsedBatch = () => {
+    if (!quickParseBatch) return;
+    const payloads = quickParseBatch.items.map((match) => ({
+      name: match.name,
+      calories: match.calories,
+      category,
+      proteinG: match.proteinG,
+      carbsG: match.carbsG,
+      fatG: match.fatG,
+    }));
+    if (onAddMealsBatch) {
+      onAddMealsBatch(payloads);
+    } else {
+      for (const item of payloads) {
+        onAddMeal(item);
+      }
+    }
+    setQuickParseInput("");
+    onClose();
   };
 
   const handleSubmit = () => {
@@ -244,26 +290,63 @@ export function AddMealModal({
             </Pressable>
           ) : null}
         </View>
-        {quickParseMatches.length > 0 ? (
+        {quickParseBatch ? (
+          <View style={styles.batchCard}>
+            <View style={styles.batchItemsList}>
+              {quickParseBatch.items.map((match, idx) => (
+                <View key={`${match.item.id}-${match.grams}-${idx}`} style={styles.batchItemRow}>
+                  <Text style={styles.batchItemName} numberOfLines={1}>
+                    {match.name}
+                  </Text>
+                  <Text style={styles.batchItemMeta}>
+                    {match.calories} {t("unitKcal")}
+                  </Text>
+                </View>
+              ))}
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleAddParsedBatch}
+              style={({ pressed }) => [styles.batchAddBtn, pressed && styles.primaryPressed]}
+            >
+              <Ionicons name="checkmark-done-outline" size={15} color="#FFFFFF" />
+              <Text style={styles.batchAddBtnText}>
+                {t("quickParseAddAllButton", {
+                  count: quickParseBatch.items.length,
+                  calories: quickParseBatch.totalCalories,
+                })}
+              </Text>
+            </Pressable>
+          </View>
+        ) : quickParseMatches.length > 0 ? (
           <View style={styles.parsedList}>
             {quickParseMatches.map((match) => (
-              <Pressable
-                key={`${match.item.id}-${match.grams}`}
-                accessibilityRole="button"
-                onPress={() => handleApplyParsedMeal(match)}
-                style={({ pressed }) => [styles.parsedChip, pressed && styles.chipPressed]}
-              >
-                <Text style={styles.parsedChipTitle} numberOfLines={1}>
-                  {match.name} · {match.calories} {t("unitKcal")}
-                </Text>
-                <Text style={styles.parsedChipMeta} numberOfLines={1}>
-                  {t("macroSummaryLine", {
-                    protein: match.proteinG,
-                    carbs: match.carbsG,
-                    fat: match.fatG,
-                  })}
-                </Text>
-              </Pressable>
+              <View key={`${match.item.id}-${match.grams}`} style={styles.parsedRow}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => handleApplyParsedMeal(match)}
+                  style={({ pressed }) => [styles.parsedChipMain, pressed && styles.chipPressed]}
+                >
+                  <Text style={styles.parsedChipTitle} numberOfLines={1}>
+                    {match.name} · {match.calories} {t("unitKcal")}
+                  </Text>
+                  <Text style={styles.parsedChipMeta} numberOfLines={1}>
+                    {t("macroSummaryLine", {
+                      protein: match.proteinG,
+                      carbs: match.carbsG,
+                      fat: match.fatG,
+                    })}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={t("quickParseQuickLogAria", { name: match.name })}
+                  onPress={() => handleQuickLogParsedMeal(match)}
+                  style={({ pressed }) => [styles.parsedQuickLogBtn, pressed && styles.chipPressed]}
+                >
+                  <Ionicons name="add" size={18} color={COLORS.accent} />
+                </Pressable>
+              </View>
             ))}
           </View>
         ) : null}
@@ -522,17 +605,77 @@ const styles = StyleSheet.create({
   parsedList: {
     gap: 4,
   },
-  parsedChip: {
+  parsedRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  parsedChipMain: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
     paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingVertical: 7,
     borderRadius: RADII.md,
     borderWidth: 1,
     borderColor: COLORS.border,
     backgroundColor: COLORS.surfaceMuted,
+  },
+  parsedQuickLogBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  batchCard: {
+    padding: 9,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    gap: 7,
+  },
+  batchItemsList: {
+    gap: 3,
+  },
+  batchItemRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    gap: 8,
+  },
+  batchItemName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.text,
+  },
+  batchItemMeta: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: COLORS.accent,
+  },
+  batchAddBtn: {
+    minHeight: 36,
+    borderRadius: RADII.md,
+    backgroundColor: COLORS.accent,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+    gap: 5,
+    paddingHorizontal: 10,
+  },
+  batchAddBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: "#FFFFFF",
   },
   parsedChipTitle: {
     flex: 1,

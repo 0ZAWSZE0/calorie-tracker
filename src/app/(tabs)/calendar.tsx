@@ -13,6 +13,8 @@ import {
   type DayStatus,
 } from "../../lib/calendar";
 import { getTodayISO, shiftMonthKey } from "../../lib/date";
+import { sumDayExerciseCalories } from "../../lib/exercise";
+import { sumDayMacros } from "../../lib/macros";
 import { MEAL_CATEGORIES, type MealCategory } from "../../types/tracker";
 
 const WEEKDAY_KEYS = [
@@ -46,6 +48,7 @@ export default function CalendarScreen() {
   }, [selectedDate]);
 
   const todayISO = getTodayISO();
+  const currentMonthKey = todayISO.slice(0, 7);
 
   const monthData = useMemo(
     () =>
@@ -59,22 +62,33 @@ export default function CalendarScreen() {
     [monthKey, state.entriesByDate, state.goalByDate, state.goal, todayISO]
   );
 
+  const isAtMaxMonth = monthData.monthKey >= currentMonthKey;
+
   const activeCalendarDate = useMemo(() => {
-    if (calendarDate.startsWith(monthData.monthKey)) {
-      return calendarDate;
-    }
-    return todayISO.startsWith(monthData.monthKey)
-      ? todayISO
-      : `${monthData.monthKey}-01`;
+    const resolved = calendarDate.startsWith(monthData.monthKey)
+      ? calendarDate
+      : todayISO.startsWith(monthData.monthKey)
+        ? todayISO
+        : `${monthData.monthKey}-01`;
+    return resolved > todayISO ? todayISO : resolved;
   }, [calendarDate, monthData.monthKey, todayISO]);
 
   const selectedEntries = state.entriesByDate[activeCalendarDate] ?? [];
   const selectedConsumed = sumDayCalories(selectedEntries);
   const selectedDayGoal = getGoalForDate(activeCalendarDate);
   const selectedStatus = getDayStatus(selectedConsumed, selectedDayGoal, selectedEntries.length);
+  const selectedMinorOver =
+    selectedStatus === "over" && isMinorOverage(selectedConsumed, selectedDayGoal);
+  const selectedMacros = useMemo(() => sumDayMacros(selectedEntries), [selectedEntries]);
+  const selectedWaterMl = state.waterMlByDate[activeCalendarDate] ?? 0;
+  const selectedBurned = useMemo(
+    () => sumDayExerciseCalories(state.exerciseByDate[activeCalendarDate] ?? []),
+    [state.exerciseByDate, activeCalendarDate]
+  );
 
-  const getStatusLabel = (status: DayStatus) => {
+  const getStatusLabel = (status: DayStatus, minorOver = false) => {
     if (status === "within") return t("calendarStatusWithin");
+    if (minorOver) return t("calendarStatusClose");
     if (status === "over") return t("calendarStatusOver");
     return t("calendarStatusEmpty");
   };
@@ -124,9 +138,18 @@ export default function CalendarScreen() {
               </Text>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => setMonthKey((prev) => shiftMonthKey(prev, 1))}
+                disabled={isAtMaxMonth}
+                onPress={() => {
+                  if (!isAtMaxMonth) {
+                    setMonthKey((prev) => shiftMonthKey(prev, 1));
+                  }
+                }}
                 accessibilityLabel={t("nextMonthAria")}
-                style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
+                style={({ pressed }) => [
+                  styles.iconBtn,
+                  isAtMaxMonth && styles.iconBtnDisabled,
+                  pressed && !isAtMaxMonth && styles.pressed,
+                ]}
               >
                 <Text style={styles.iconText}>›</Text>
               </Pressable>
@@ -232,11 +255,15 @@ export default function CalendarScreen() {
               }
               const { day } = cell;
               const isSelected = day.date === activeCalendarDate;
+              const isFuture = day.date > todayISO;
               const minorOver = day.status === "over" && isMinorOverage(day.consumed, day.goal);
               return (
                 <View key={cell.key} style={styles.cellSlot}>
                   <Pressable
-                    onPress={() => setCalendarDate(day.date)}
+                    disabled={isFuture}
+                    onPress={() => {
+                      if (!isFuture) setCalendarDate(day.date);
+                    }}
                     accessibilityRole="button"
                     accessibilityLabel={
                       day.entryCount > 0
@@ -255,6 +282,7 @@ export default function CalendarScreen() {
                       day.status === "within" && styles.dayWithin,
                       minorOver && styles.dayMinorOver,
                       day.status === "over" && !minorOver && styles.dayOver,
+                      isFuture && styles.dayFuture,
                       isSelected && styles.daySelected,
                     ]}
                   >
@@ -295,17 +323,19 @@ export default function CalendarScreen() {
                 style={[
                   styles.statusPill,
                   selectedStatus === "within" && styles.statusPillWithin,
-                  selectedStatus === "over" && styles.statusPillOver,
+                  selectedMinorOver && styles.statusPillMinorOver,
+                  selectedStatus === "over" && !selectedMinorOver && styles.statusPillOver,
                 ]}
               >
                 <Text
                   style={[
                     styles.statusPillText,
                     selectedStatus === "within" && styles.dayNumWithin,
-                    selectedStatus === "over" && styles.dayNumOver,
+                    selectedMinorOver && styles.dayNumMinorOver,
+                    selectedStatus === "over" && !selectedMinorOver && styles.dayNumOver,
                   ]}
                 >
-                  {getStatusLabel(selectedStatus)}
+                  {getStatusLabel(selectedStatus, selectedMinorOver)}
                 </Text>
               </View>
             </View>
@@ -340,6 +370,36 @@ export default function CalendarScreen() {
                   </Text>
                 </View>
               ))}
+            </View>
+          ) : null}
+
+          {selectedMacros.hasAnyMacros || selectedWaterMl > 0 || selectedBurned > 0 ? (
+            <View style={styles.chipsRow}>
+              {selectedMacros.hasAnyMacros ? (
+                <View style={styles.detailChipAccent}>
+                  <Text style={styles.detailChipAccentText}>
+                    {t("macroSummaryLine", {
+                      protein: selectedMacros.proteinG,
+                      carbs: selectedMacros.carbsG,
+                      fat: selectedMacros.fatG,
+                    })}
+                  </Text>
+                </View>
+              ) : null}
+              {selectedWaterMl > 0 ? (
+                <View style={styles.detailChip}>
+                  <Text style={styles.detailChipText}>
+                    {t("calendarDetailWaterChip", { ml: selectedWaterMl })}
+                  </Text>
+                </View>
+              ) : null}
+              {selectedBurned > 0 ? (
+                <View style={styles.detailChip}>
+                  <Text style={styles.detailChipText}>
+                    {t("calendarDetailExerciseChip", { kcal: selectedBurned })}
+                  </Text>
+                </View>
+              ) : null}
             </View>
           ) : null}
         </AppCard>
@@ -392,6 +452,9 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surface,
     justifyContent: "center",
     alignItems: "center",
+  },
+  iconBtnDisabled: {
+    opacity: 0.35,
   },
   iconText: {
     fontSize: 20,
@@ -524,6 +587,9 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFBEB",
     borderColor: "#FDE68A",
   },
+  dayFuture: {
+    opacity: 0.4,
+  },
   daySelected: {
     borderWidth: 2,
     borderColor: COLORS.accent,
@@ -580,6 +646,9 @@ const styles = StyleSheet.create({
   statusPillWithin: {
     backgroundColor: COLORS.accentSoft,
   },
+  statusPillMinorOver: {
+    backgroundColor: "#FFFBEB",
+  },
   statusPillOver: {
     backgroundColor: COLORS.dangerBg,
   },
@@ -609,6 +678,19 @@ const styles = StyleSheet.create({
   detailChipText: {
     fontSize: 11,
     color: COLORS.text,
+  },
+  detailChipAccent: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accentSoft,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+  },
+  detailChipAccentText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.accent,
   },
   openBtn: {
     minHeight: 32,

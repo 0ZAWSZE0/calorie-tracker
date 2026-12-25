@@ -585,6 +585,17 @@ const EN_TRANSLATIONS = {
   obFirstMealSubtitle: "Try Quick Parse, browse 151+ foods, or enter manually.",
   obFirstMealQuickParse: "Quick Parse",
   planRedoOnboardingButton: "Redo Setup Wizard",
+  quickParseAddAllButton: "Add All ({count} · {calories} kcal)",
+  quickParseBatchAddedStatus: "Added {count} parsed items (+{calories} kcal)",
+  quickParseQuickLogAria: "Quick log {name}",
+  foodLibraryTargetAuto: "Auto",
+  foodLibraryLogToLabel: "Meal:",
+  mealScaleLabel: "Quick scale:",
+  duplicateEntryButton: "Duplicate",
+  duplicatedMealStatus: "Duplicated {name} (+{calories} kcal)",
+  todayStreakPill: "{days}d streak",
+  calendarDetailWaterChip: "Water {ml} ml",
+  calendarDetailExerciseChip: "Exercise -{kcal} kcal",
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;
@@ -1160,6 +1171,17 @@ const ZH_CN_TRANSLATIONS: Record<TranslationKey, string> = {
   obFirstMealSubtitle: "试试智能解析、浏览 151+ 食物库，或手动添加。",
   obFirstMealQuickParse: "智能解析",
   planRedoOnboardingButton: "重新运行引导设置",
+  quickParseAddAllButton: "一键添加全部（{count} 项 · {calories} 千卡）",
+  quickParseBatchAddedStatus: "已快速添加 {count} 项饮食（+{calories} 千卡）",
+  quickParseQuickLogAria: "立即记录 {name}",
+  foodLibraryTargetAuto: "自动",
+  foodLibraryLogToLabel: "记入：",
+  mealScaleLabel: "份量缩放：",
+  duplicateEntryButton: "再记一份",
+  duplicatedMealStatus: "已再记一份 {name}（+{calories} 千卡）",
+  todayStreakPill: "连记 {days} 天",
+  calendarDetailWaterChip: "饮水 {ml} ml",
+  calendarDetailExerciseChip: "运动 -{kcal} 千卡",
 };
 
 export const TRANSLATIONS: Record<LanguageCode, Record<TranslationKey, string>> = {

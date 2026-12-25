@@ -55,6 +55,8 @@
 - [x] **应用更新检查器（`expo-updates` + 远程版本检测）** — `Plan → 数据` 内置 `UpdateCheckCard` 与 `UpdateProvider` 自动检查（启动与回前台触发，6 小时冷却），仅**重大版本更新（`MAJOR`）**弹出 `MajorUpdateModal`，次版本/补丁/OTA 保持静默（`src/lib/appUpdates.ts`、`src/lib/updateChecker.ts`、`src/context/UpdateContext.tsx`）。
 - [x] **NoGymLab 体验启发增强** — `CalorieRing` `kcal ⇄ P` 双视图切换、食物库 `g/100kcal` 蛋白密度徽章、三餐热量分布条、新增/删除/套餐/复制 6 秒 `撤销` 提示条、`AddMealModal` 实时宏量热量校验、日历 `±10%` 达标率 KPI 及 `ShareDayModal` 日报分享卡片（Web 端支持 `data:` URL PNG 导出）。
 - [x] **竞品调研 Tier 1 升级 + 可选膳食纤维与钠** — 无焦虑 `±10%` 琥珀缓冲色（`CalorieRing`、`日历`）、**训练日 / 休息日宏量循环**（`dayModeByDate`）、**离线快速解析栏**（`src/lib/quickParse.ts`）、**自定义食物与多食材食谱计算器**（`src/lib/customFoods.ts`、`CustomFoodModal`）、**身体围度追踪**（`体重 → 围度`、`src/lib/measurements.ts`、`MeasurementsView`）、**GI 升糖指数徽章**（基于 `WS/T 652—2019` 与《中国食物成分表》第6版，`src/lib/foodMeta.ts`），以及**可选膳食纤维（`g`）与钠（`mg`，对比 WHO `2,000 mg` 上限）**追踪与 CSV/云端同步。
+- [x] **5 步新用户引导流程（`v1.2.0`）** — 中英双语引导向导（`src/app/onboarding.tsx`），含 `EN / 中文` 切换、目标与身体数据校验、目标体重方向温和提示、饮水目标智能建议（约 `30 ml/kg`）、可选今日设为训练日、`CalorieRing` 专属计划揭晓与预计达成日期、可选云端登录/注册、`今日` 首餐引导卡及 `计划 → 目标` 重新运行入口。
+- [x] **日常记录提速与日历准确性升级** — 离线快速解析支持多食材批量添加（`一键添加全部` + 单项 `+` 速记）、按当前时段智能默认餐次（`suggestMealCategoryByHour`）、`食物库` 目标餐次选择器（`自动 / 早餐 / 午餐 / 晚餐 / 加餐`）、`编辑餐食` 快速份量缩放（`0.5× / 1.5× / 2×`）与 `再记一份`、`今日` 连续记录徽章与 `0 千卡` 运动展示优化、无焦虑琥珀色 7 日热量银行，以及 `日历` 未来日期锁定、状态徽章琥珀色一致化与当日详情宏量/饮水/运动标签。
 
 #### 暂未实现
 - 暂无 —— 已规划产品功能已全部完成！后续重点为下方商业化架构与原生能力。

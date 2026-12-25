@@ -12,6 +12,72 @@ export interface ParsedQuickMeal {
   grams: number;
 }
 
+export interface ParsedQuickMealBatch {
+  items: ParsedQuickMeal[];
+  totalCalories: number;
+  totalProteinG: number;
+  totalCarbsG: number;
+  totalFatG: number;
+}
+
+function round1(value: number): number {
+  return Math.round(value * 10) / 10;
+}
+
+const CLAUSE_SPLIT_RE = /(?:[,，、;；+\n]+|\s+and\s+|(?<=\S)\s*和\s*(?=\S))/i;
+
+/** Splits a plain-text meal description into up to 8 individual food clauses. */
+export function splitQuickMealClauses(rawText: string): string[] {
+  const trimmed = rawText.trim();
+  if (!trimmed) return [];
+  return trimmed
+    .split(CLAUSE_SPLIT_RE)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .slice(0, 8);
+}
+
+/**
+ * Parses a multi-item meal description (e.g., "200g rice, 2 egg" or "150g 鸡胸肉 + 250ml 牛奶").
+ * Returns null when fewer than 2 items match so single-item UI stays active.
+ */
+export function parseQuickMealBatch(
+  rawText: string,
+  langCode: LanguageCode,
+  extraItems: readonly StarterFoodItem[] = []
+): ParsedQuickMealBatch | null {
+  const clauses = splitQuickMealClauses(rawText);
+  if (clauses.length < 2) return null;
+
+  const items: ParsedQuickMeal[] = [];
+  for (const clause of clauses) {
+    const match = parseQuickMealText(clause, langCode, extraItems, 1)[0];
+    if (match) {
+      items.push(match);
+    }
+  }
+  if (items.length < 2) return null;
+
+  let totalCalories = 0;
+  let totalProteinG = 0;
+  let totalCarbsG = 0;
+  let totalFatG = 0;
+  for (const item of items) {
+    totalCalories += item.calories;
+    totalProteinG += item.proteinG;
+    totalCarbsG += item.carbsG;
+    totalFatG += item.fatG;
+  }
+
+  return {
+    items,
+    totalCalories,
+    totalProteinG: round1(totalProteinG),
+    totalCarbsG: round1(totalCarbsG),
+    totalFatG: round1(totalFatG),
+  };
+}
+
 const GRAM_UNIT_RE = /(\d+(?:\.\d+)?)\s*(?:g|克|ml|毫升)\b/i;
 const COUNT_PREFIX_RE = /^(\d+(?:\.\d+)?)\s*(?:个|根|碗|杯|份|块|片|颗|勺|盘|套|只|x|×)?\s+(.+)$/i;
 const COUNT_SUFFIX_RE = /^(.+?)\s+(\d+(?:\.\d+)?)\s*(?:个|根|碗|杯|份|块|片|颗|勺|盘|套|只)?$/i;

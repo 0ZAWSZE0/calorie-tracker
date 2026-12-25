@@ -1,3 +1,14 @@
+import type { MealCategory } from "../types/tracker";
+
+export function suggestMealCategoryByHour(hour: number): MealCategory {
+  const normalized = ((Math.floor(Number.isFinite(hour) ? hour : 12) % 24) + 24) % 24;
+  if (normalized >= 5 && normalized < 11) return "Breakfast";
+  if (normalized >= 11 && normalized < 15) return "Lunch";
+  if (normalized >= 15 && normalized < 17) return "Snack";
+  if (normalized >= 17 && normalized < 22) return "Dinner";
+  return "Snack";
+}
+
 export function getTodayISO(now: Date = new Date()): string {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
