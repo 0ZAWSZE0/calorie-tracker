@@ -3,6 +3,7 @@ import React, { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { confirmAction } from "../lib/confirm";
 import {
   EXERCISE_PRESETS,
   estimateExerciseCalories,
@@ -10,7 +11,10 @@ import {
   validateExerciseInput,
 } from "../lib/exercise";
 import type { TranslationKey } from "../lib/i18n";
+import { getLatestWeightKg } from "../lib/weight";
 import { AppCard } from "./AppCard";
+
+const DURATION_OVERRIDES: ReadonlyArray<number | null> = [null, 15, 30, 45, 60];
 
 interface ExerciseCardProps {
   date: string;
@@ -18,8 +22,16 @@ interface ExerciseCardProps {
 }
 
 export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
-  const { language, state, addExercise, deleteExercise, t } = useTracker();
+  const {
+    language,
+    state,
+    addExercise,
+    deleteExercise,
+    setEatBackExerciseCalories,
+    t,
+  } = useTracker();
   const [showCustom, setShowCustom] = useState(false);
+  const [durationOverride, setDurationOverride] = useState<number | null>(null);
   const [nameInput, setNameInput] = useState("");
   const [minutesInput, setMinutesInput] = useState("30");
   const [kcalInput, setKcalInput] = useState("");
@@ -31,17 +43,21 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
     [state.exerciseByDate, date]
   );
   const totalBurned = useMemo(() => sumDayExerciseCalories(entries), [entries]);
-  const weightKg = state.weightsByDate[date] ?? state.profile?.weightKg ?? null;
+  const weightKg = useMemo(
+    () => getLatestWeightKg(state.weightsByDate, date)?.weight ?? state.profile?.weightKg ?? null,
+    [state.weightsByDate, date, state.profile?.weightKg]
+  );
 
   const handlePresetAdd = (presetId: string) => {
     const preset = EXERCISE_PRESETS.find((item) => item.id === presetId);
     if (!preset) return;
     const label = preset.name[language];
-    const kcal = estimateExerciseCalories(preset.met, preset.minutes, weightKg);
-    addExercise({ name: label, minutes: preset.minutes, caloriesBurned: kcal, date });
+    const mins = durationOverride ?? preset.minutes;
+    const kcal = estimateExerciseCalories(preset.met, mins, weightKg);
+    addExercise({ name: label, minutes: mins, caloriesBurned: kcal, date });
     setErrorKey("");
     setStatusText(
-      t("exerciseAddedStatus", { name: label, minutes: preset.minutes, calories: kcal })
+      t("exerciseAddedStatus", { name: label, minutes: mins, calories: kcal })
     );
   };
 
@@ -98,13 +114,31 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
       ) : null}
 
       <Text style={styles.hint}>{t("exercisePresetHint")}</Text>
+      <View style={styles.durationRow}>
+        {DURATION_OVERRIDES.map((mins) => {
+          const active = durationOverride === mins;
+          return (
+            <Pressable
+              key={mins === null ? "auto" : String(mins)}
+              accessibilityRole="button"
+              onPress={() => setDurationOverride(mins)}
+              style={[styles.durationChip, active && styles.durationChipActive]}
+            >
+              <Text style={[styles.durationText, active && styles.durationTextActive]}>
+                {mins === null ? t("exerciseDurationAuto") : `${mins}m`}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.presetRow}
       >
         {EXERCISE_PRESETS.map((preset) => {
-          const kcal = estimateExerciseCalories(preset.met, preset.minutes, weightKg);
+          const mins = durationOverride ?? preset.minutes;
+          const kcal = estimateExerciseCalories(preset.met, mins, weightKg);
           const label = preset.name[language];
           return (
             <Pressable
@@ -115,12 +149,36 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
             >
               <Text style={styles.presetName}>{label}</Text>
               <Text style={styles.presetMeta}>
-                {preset.minutes}m · -{kcal}
+                {mins}m · -{kcal}
               </Text>
             </Pressable>
           );
         })}
       </ScrollView>
+
+      <View style={styles.eatBackRow}>
+        <View style={styles.eatBackTextCol}>
+          <Text style={styles.eatBackLabel}>{t("exerciseEatBackToggleLabel")}</Text>
+          <Text style={styles.eatBackHint}>{t("exerciseEatBackToggleHint")}</Text>
+        </View>
+        <Pressable
+          accessibilityRole="switch"
+          accessibilityState={{ checked: state.eatBackExerciseCalories }}
+          accessibilityLabel={t("exerciseEatBackToggleLabel")}
+          onPress={() => setEatBackExerciseCalories(!state.eatBackExerciseCalories)}
+          style={[
+            styles.toggleTrack,
+            state.eatBackExerciseCalories && styles.toggleTrackActive,
+          ]}
+        >
+          <View
+            style={[
+              styles.toggleThumb,
+              state.eatBackExerciseCalories && styles.toggleThumbActive,
+            ]}
+          />
+        </Pressable>
+      </View>
 
       <View style={styles.toggleRow}>
         <Pressable
@@ -212,7 +270,17 @@ export function ExerciseCard({ date, bare = false }: ExerciseCardProps) {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={t("exerciseDeleteAria", { name: entry.name })}
-                onPress={() => deleteExercise(date, entry.id)}
+                onPress={() => {
+                  void (async () => {
+                    const ok = await confirmAction(
+                      t("confirmDeleteTitle"),
+                      t("confirmDeleteItemBody", { name: entry.name }),
+                      t("deleteEntryButton"),
+                      t("cancelButton")
+                    );
+                    if (ok) deleteExercise(date, entry.id);
+                  })();
+                }}
                 style={styles.deleteBtn}
               >
                 <Ionicons name="trash-outline" size={17} color={COLORS.danger} />
@@ -259,7 +327,85 @@ const styles = StyleSheet.create({
   hint: {
     fontSize: 12,
     color: COLORS.muted,
+    marginBottom: 6,
+  },
+  durationRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
     marginBottom: 8,
+  },
+  durationChip: {
+    minHeight: 28,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  durationChipActive: {
+    backgroundColor: COLORS.accentSoft,
+    borderColor: COLORS.accentBorder,
+  },
+  durationText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: COLORS.muted,
+  },
+  durationTextActive: {
+    color: COLORS.accent,
+    fontWeight: "700",
+  },
+  eatBackRow: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.surfaceMuted,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  eatBackTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  eatBackLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  eatBackHint: {
+    fontSize: 11,
+    color: COLORS.muted,
+  },
+  toggleTrack: {
+    width: 44,
+    height: 26,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.trackBg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 2,
+    justifyContent: "center",
+  },
+  toggleTrackActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  toggleThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: RADII.pill,
+    backgroundColor: "#FFFFFF",
+  },
+  toggleThumbActive: {
+    alignSelf: "flex-end",
   },
   presetRow: {
     gap: 8,

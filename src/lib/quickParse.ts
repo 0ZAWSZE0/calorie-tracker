@@ -9,11 +9,14 @@ export interface ParsedQuickMeal {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
   grams: number;
 }
 
 export interface ParsedQuickMealBatch {
   items: ParsedQuickMeal[];
+  unmatchedClauses: string[];
   totalCalories: number;
   totalProteinG: number;
   totalCarbsG: number;
@@ -39,7 +42,8 @@ export function splitQuickMealClauses(rawText: string): string[] {
 
 /**
  * Parses a multi-item meal description (e.g., "200g rice, 2 egg" or "150g 鸡胸肉 + 250ml 牛奶").
- * Returns null when fewer than 2 items match so single-item UI stays active.
+ * Surfaces unmatched clauses instead of silently dropping them.
+ * Returns null for single-clause inputs or when zero clauses match so single-item UI stays active.
  */
 export function parseQuickMealBatch(
   rawText: string,
@@ -50,13 +54,16 @@ export function parseQuickMealBatch(
   if (clauses.length < 2) return null;
 
   const items: ParsedQuickMeal[] = [];
+  const unmatchedClauses: string[] = [];
   for (const clause of clauses) {
     const match = parseQuickMealText(clause, langCode, extraItems, 1)[0];
     if (match) {
       items.push(match);
+    } else {
+      unmatchedClauses.push(clause);
     }
   }
-  if (items.length < 2) return null;
+  if (items.length < 1) return null;
 
   let totalCalories = 0;
   let totalProteinG = 0;
@@ -71,6 +78,7 @@ export function parseQuickMealBatch(
 
   return {
     items,
+    unmatchedClauses,
     totalCalories,
     totalProteinG: round1(totalProteinG),
     totalCarbsG: round1(totalCarbsG),
@@ -187,6 +195,8 @@ export function parseQuickMealText(
       proteinG: scaled.proteinG,
       carbsG: scaled.carbsG,
       fatG: scaled.fatG,
+      ...(typeof scaled.fiberG === "number" ? { fiberG: scaled.fiberG } : {}),
+      ...(typeof scaled.sodiumMg === "number" ? { sodiumMg: scaled.sodiumMg } : {}),
       grams: scaled.grams,
     };
   });

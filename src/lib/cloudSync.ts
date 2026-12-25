@@ -31,6 +31,7 @@ export interface UserSettingsRow {
   profile_activity: string | null;
   profile_goal: string | null;
   target_weight_kg: number | null;
+  eat_back_exercise_calories?: boolean;
   water_goal_ml: number;
   fasting_protocol: string;
   fasting_started_at: string | null;
@@ -135,6 +136,8 @@ export interface CustomFoodRow {
   protein_per_100g: number;
   carbs_per_100g: number;
   fat_per_100g: number;
+  fiber_per_100g?: number | null;
+  sodium_mg_per_100g?: number | null;
   is_recipe: boolean;
   servings: number | null;
   ingredients: RecipeIngredient[] | null;
@@ -202,6 +205,7 @@ export function trackerStateToRows(
     profile_activity: state.profile?.activity ?? null,
     profile_goal: state.profile?.goal ?? null,
     target_weight_kg: state.targetWeightKg,
+    eat_back_exercise_calories: Boolean(state.eatBackExerciseCalories),
     water_goal_ml: Math.round(state.waterGoalMl),
     fasting_protocol: state.fastingState.protocol,
     fasting_started_at: state.fastingState.startedAt,
@@ -319,6 +323,9 @@ export function trackerStateToRows(
     protein_per_100g: food.per100g.proteinG,
     carbs_per_100g: food.per100g.carbsG,
     fat_per_100g: food.per100g.fatG,
+    fiber_per_100g: typeof food.per100g.fiberG === "number" ? food.per100g.fiberG : null,
+    sodium_mg_per_100g:
+      typeof food.per100g.sodiumMg === "number" ? Math.round(food.per100g.sodiumMg) : null,
     is_recipe: Boolean(food.isRecipe),
     servings: typeof food.servings === "number" && food.servings >= 1 ? Math.round(food.servings) : null,
     ingredients: Array.isArray(food.ingredients) ? food.ingredients : null,
@@ -485,23 +492,29 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     };
   });
 
-  const customFoods: CustomFoodItem[] = bundle.customFoods.map((row) => ({
-    id: row.id,
-    name: row.name,
-    servingLabel: row.serving_label,
-    defaultServingG: row.default_serving_g,
-    category: row.category as MealCategory,
-    per100g: {
-      calories: row.calories_per_100g,
-      proteinG: toNullableNumber(row.protein_per_100g) ?? 0,
-      carbsG: toNullableNumber(row.carbs_per_100g) ?? 0,
-      fatG: toNullableNumber(row.fat_per_100g) ?? 0,
-    },
-    isRecipe: Boolean(row.is_recipe),
-    ...(row.servings !== null ? { servings: row.servings } : {}),
-    ...(Array.isArray(row.ingredients) ? { ingredients: row.ingredients } : {}),
-    createdAt: row.created_at,
-  }));
+  const customFoods: CustomFoodItem[] = bundle.customFoods.map((row) => {
+    const fiber = toNullableNumber(row.fiber_per_100g);
+    const sodium = toNullableNumber(row.sodium_mg_per_100g);
+    return {
+      id: row.id,
+      name: row.name,
+      servingLabel: row.serving_label,
+      defaultServingG: row.default_serving_g,
+      category: row.category as MealCategory,
+      per100g: {
+        calories: row.calories_per_100g,
+        proteinG: toNullableNumber(row.protein_per_100g) ?? 0,
+        carbsG: toNullableNumber(row.carbs_per_100g) ?? 0,
+        fatG: toNullableNumber(row.fat_per_100g) ?? 0,
+        ...(fiber !== null ? { fiberG: fiber } : {}),
+        ...(sodium !== null ? { sodiumMg: Math.round(sodium) } : {}),
+      },
+      isRecipe: Boolean(row.is_recipe),
+      ...(row.servings !== null ? { servings: row.servings } : {}),
+      ...(Array.isArray(row.ingredients) ? { ingredients: row.ingredients } : {}),
+      createdAt: row.created_at,
+    };
+  });
 
   const measurementsByDate: Record<string, BodyMeasurementEntry> = {};
   for (const row of bundle.measurements) {
@@ -553,6 +566,7 @@ export function rowsToTrackerState(bundle: CloudTableBundle): {
     plannedGoalType: bundle.settings?.planned_goal_type ?? "",
     profile,
     targetWeightKg: toNullableNumber(bundle.settings?.target_weight_kg) ?? null,
+    eatBackExerciseCalories: Boolean(bundle.settings?.eat_back_exercise_calories),
     waterGoalMl: bundle.settings?.water_goal_ml ?? 2000,
     fastingState: {
       protocol: (bundle.settings?.fasting_protocol ?? "16:8") as FastingProtocol,

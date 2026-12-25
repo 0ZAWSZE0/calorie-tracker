@@ -14,10 +14,12 @@ import { WeeklyInsightCard } from "../../components/WeeklyInsightCard";
 import { WeightTrendChart } from "../../components/WeightTrendChart";
 import { COLORS, RADII } from "../../constants/theme";
 import { useTracker } from "../../context/TrackerContext";
-import { getTodayISO, isValidISODate } from "../../lib/date";
+import { confirmAction } from "../../lib/confirm";
+import { isValidISODate } from "../../lib/date";
 import type { TranslationKey } from "../../lib/i18n";
 import {
   calculateGoalProjection,
+  computeObservedDailyWeightRate,
   computeTrendWeight,
   filterWeightEntriesByRange,
   getSortedWeightEntries,
@@ -37,7 +39,7 @@ const RANGE_OPTIONS: ReadonlyArray<{ key: WeightRangeKey; labelKey: TranslationK
 ];
 
 export default function WeightScreen() {
-  const { state, selectedDate, upsertWeight, deleteWeight, setTargetWeight, t } = useTracker();
+  const { state, todayISO, selectedDate, upsertWeight, deleteWeight, setTargetWeight, t } = useTracker();
 
   const [subTab, setSubTab] = useState<WeightSubTab>("trend");
   const [rangeKey, setRangeKey] = useState<WeightRangeKey>("30d");
@@ -70,8 +72,8 @@ export default function WeightScreen() {
   );
 
   const filteredEntries = useMemo(
-    () => filterWeightEntriesByRange(sortedEntries, rangeKey, getTodayISO()),
-    [sortedEntries, rangeKey]
+    () => filterWeightEntriesByRange(sortedEntries, rangeKey, todayISO),
+    [sortedEntries, rangeKey, todayISO]
   );
 
   const stats = useMemo(
@@ -84,6 +86,11 @@ export default function WeightScreen() {
     [sortedEntries]
   );
 
+  const observedDailyRate = useMemo(
+    () => computeObservedDailyWeightRate(sortedEntries),
+    [sortedEntries]
+  );
+
   const latestOverallWeight =
     sortedEntries.length > 0 ? sortedEntries[sortedEntries.length - 1].weight : null;
 
@@ -93,9 +100,10 @@ export default function WeightScreen() {
         latestOverallWeight,
         state.targetWeightKg,
         state.plannedGoalType,
-        getTodayISO()
+        todayISO,
+        { observedDailyKgChange: observedDailyRate }
       ),
-    [latestOverallWeight, state.targetWeightKg, state.plannedGoalType]
+    [latestOverallWeight, state.targetWeightKg, state.plannedGoalType, todayISO, observedDailyRate]
   );
 
   const handleSaveTarget = () => {
@@ -147,7 +155,7 @@ export default function WeightScreen() {
       ...state.weightsByDate,
       [trimmedDate]: rounded,
     });
-    const visible = filterWeightEntriesByRange(nextSorted, rangeKey, getTodayISO());
+    const visible = filterWeightEntriesByRange(nextSorted, rangeKey, todayISO);
     if (!visible.some((entry) => entry.date === trimmedDate)) {
       setRangeKey("all");
     }
@@ -354,7 +362,7 @@ export default function WeightScreen() {
               ) : null}
             </AppCard>
 
-            <WeeklyInsightCard referenceDate={getTodayISO()} />
+            <WeeklyInsightCard referenceDate={todayISO} />
           </>
         ) : subTab === "body" ? (
           <MeasurementsView />
@@ -466,7 +474,17 @@ export default function WeightScreen() {
                         </Pressable>
                         <Pressable
                           accessibilityRole="button"
-                          onPress={() => deleteWeight(entry.date)}
+                          onPress={() => {
+                            void (async () => {
+                              const ok = await confirmAction(
+                                t("confirmDeleteTitle"),
+                                t("confirmDeleteItemBody", { name: `${entry.date} (${entry.weight.toFixed(1)} ${unit})` }),
+                                t("deleteEntryButton"),
+                                t("cancelButton")
+                              );
+                              if (ok) deleteWeight(entry.date);
+                            })();
+                          }}
                           accessibilityLabel={t("deleteWeightAria", { date: entry.date })}
                           style={styles.deleteBtn}
                         >

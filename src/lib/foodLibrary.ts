@@ -7,6 +7,7 @@ import {
   type FoodState,
   type Per100gNutrition,
 } from "./foodDatabase";
+import { getFoodMicrosPer100g } from "./foodMeta";
 
 export { FOOD_GROUPS, type FoodDataSource, type FoodGroup, type FoodState, type Per100gNutrition };
 
@@ -25,6 +26,8 @@ export interface StarterFoodItem {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
   tags: readonly string[];
 }
 
@@ -38,6 +41,14 @@ export const STARTER_FOOD_LIBRARY: readonly StarterFoodItem[] = RAW_FOOD_DATABAS
     const isDrink = raw.state === "drink";
     const unitEn = isDrink ? "ml" : "g";
     const unitZh = isDrink ? "毫升" : "克";
+    const micros = getFoodMicrosPer100g(raw.id);
+    const fiberPer100g = raw.per100g.fiberG ?? micros?.fiberG;
+    const sodiumPer100g = raw.per100g.sodiumMg ?? micros?.sodiumMg;
+    const per100g: Per100gNutrition = {
+      ...raw.per100g,
+      ...(typeof fiberPer100g === "number" ? { fiberG: fiberPer100g } : {}),
+      ...(typeof sodiumPer100g === "number" ? { sodiumMg: sodiumPer100g } : {}),
+    };
     return {
       id: raw.id,
       name: raw.name,
@@ -51,11 +62,13 @@ export const STARTER_FOOD_LIBRARY: readonly StarterFoodItem[] = RAW_FOOD_DATABAS
       group: raw.group,
       state: raw.state,
       source: raw.source,
-      per100g: raw.per100g,
-      calories: Math.max(1, Math.round(raw.per100g.calories * ratio)),
-      proteinG: round1(raw.per100g.proteinG * ratio),
-      carbsG: round1(raw.per100g.carbsG * ratio),
-      fatG: round1(raw.per100g.fatG * ratio),
+      per100g,
+      calories: Math.max(1, Math.round(per100g.calories * ratio)),
+      proteinG: round1(per100g.proteinG * ratio),
+      carbsG: round1(per100g.carbsG * ratio),
+      fatG: round1(per100g.fatG * ratio),
+      ...(typeof fiberPer100g === "number" ? { fiberG: round1(fiberPer100g * ratio) } : {}),
+      ...(typeof sodiumPer100g === "number" ? { sodiumMg: Math.round(sodiumPer100g * ratio) } : {}),
       tags: raw.tags,
     };
   }
@@ -69,6 +82,8 @@ export interface ScaledFoodValues {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
   grams: number;
   multiplier: number;
 }
@@ -90,6 +105,12 @@ export function scaleFoodByGrams(
     proteinG: round1(item.per100g.proteinG * ratio),
     carbsG: round1(item.per100g.carbsG * ratio),
     fatG: round1(item.per100g.fatG * ratio),
+    ...(typeof item.per100g.fiberG === "number"
+      ? { fiberG: round1(item.per100g.fiberG * ratio) }
+      : {}),
+    ...(typeof item.per100g.sodiumMg === "number"
+      ? { sodiumMg: Math.round(item.per100g.sodiumMg * ratio) }
+      : {}),
     grams: safeGrams,
     multiplier: round1(safeGrams / item.defaultServingG),
   };
@@ -109,6 +130,8 @@ export function scaleStarterFood(
     proteinG: round1(item.proteinG * safeMult),
     carbsG: round1(item.carbsG * safeMult),
     fatG: round1(item.fatG * safeMult),
+    ...(typeof item.fiberG === "number" ? { fiberG: round1(item.fiberG * safeMult) } : {}),
+    ...(typeof item.sodiumMg === "number" ? { sodiumMg: Math.round(item.sodiumMg * safeMult) } : {}),
     grams: Math.round(item.defaultServingG * safeMult),
     multiplier: safeMult,
   };

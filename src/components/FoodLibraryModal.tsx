@@ -15,7 +15,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, MACRO_COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
-import { MEAL_CATEGORIES, type MealCategory } from "../types/tracker";
+import { confirmAction } from "../lib/confirm";
+import { MEAL_CATEGORIES, type CustomFoodItem, type MealCategory } from "../types/tracker";
 import { customFoodToStarterItem } from "../lib/customFoods";
 import {
   FOOD_GROUPS,
@@ -95,6 +96,7 @@ export function FoodLibraryModal({
   const [multiplier, setMultiplier] = useState<number>(1);
   const [customGramsInput, setCustomGramsInput] = useState("100");
   const [showCustomModal, setShowCustomModal] = useState(false);
+  const [editingCustomFood, setEditingCustomFood] = useState<CustomFoodItem | null>(null);
 
   useEffect(() => {
     if (!visible) return;
@@ -105,6 +107,7 @@ export function FoodLibraryModal({
     setMultiplier(1);
     setCustomGramsInput("100");
     setShowCustomModal(false);
+    setEditingCustomFood(null);
   }, [visible, initialCategory]);
 
   const customStarterItems = useMemo(
@@ -112,8 +115,8 @@ export function FoodLibraryModal({
     [state.customFoods]
   );
 
-  const customFoodIds = useMemo(
-    () => new Set(state.customFoods.map((item) => item.id)),
+  const customFoodsById = useMemo(
+    () => new Map(state.customFoods.map((item) => [item.id, item])),
     [state.customFoods]
   );
 
@@ -174,6 +177,11 @@ export function FoodLibraryModal({
           behavior={Platform.OS === "ios" ? "padding" : undefined}
           style={styles.backdrop}
         >
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={onClose}
+            accessible={false}
+          />
           <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
             <View style={styles.headerRow}>
               <View style={styles.headerTextCol}>
@@ -184,7 +192,10 @@ export function FoodLibraryModal({
               </View>
               <View style={styles.headerActions}>
                 <Pressable
-                  onPress={() => setShowCustomModal(true)}
+                  onPress={() => {
+                    setEditingCustomFood(null);
+                    setShowCustomModal(true);
+                  }}
                   accessibilityRole="button"
                   style={({ pressed }) => [styles.newCustomBtn, pressed && styles.addBtnPressed]}
                 >
@@ -372,7 +383,8 @@ export function FoodLibraryModal({
               const densityRating =
                 proteinDensity !== null ? classifyProteinDensity(proteinDensity) : null;
               const stateKey = STATE_LABEL_KEYS[item.state];
-              const isCustom = customFoodIds.has(item.id);
+              const customRecord = customFoodsById.get(item.id) ?? null;
+              const isCustom = customRecord !== null;
               const giInfo = isCustom ? null : getFoodGiInfo(item.id);
 
               return (
@@ -480,17 +492,42 @@ export function FoodLibraryModal({
                   </Pressable>
 
                   <View style={styles.rowActions}>
-                    {isCustom ? (
-                      <Pressable
-                        onPress={() => deleteCustomFood(item.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={t("customFoodDeleteAria", {
-                          name: item.name[language],
-                        })}
-                        style={styles.deleteBtn}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
-                      </Pressable>
+                    {customRecord ? (
+                      <>
+                        <Pressable
+                          onPress={() => {
+                            setEditingCustomFood(customRecord);
+                            setShowCustomModal(true);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("customFoodEditAria", {
+                            name: item.name[language],
+                          })}
+                          style={styles.editBtn}
+                        >
+                          <Ionicons name="create-outline" size={16} color={COLORS.accent} />
+                        </Pressable>
+                        <Pressable
+                          onPress={() => {
+                            void (async () => {
+                              const ok = await confirmAction(
+                                t("confirmDeleteTitle"),
+                                t("confirmDeleteItemBody", { name: item.name[language] }),
+                                t("deleteEntryButton"),
+                                t("cancelButton")
+                              );
+                              if (ok) deleteCustomFood(item.id);
+                            })();
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel={t("customFoodDeleteAria", {
+                            name: item.name[language],
+                          })}
+                          style={styles.deleteBtn}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={COLORS.danger} />
+                        </Pressable>
+                      </>
                     ) : null}
                     <Pressable
                       onPress={() => {
@@ -515,7 +552,11 @@ export function FoodLibraryModal({
       </Modal>
       <CustomFoodModal
         visible={showCustomModal}
-        onClose={() => setShowCustomModal(false)}
+        editingFood={editingCustomFood}
+        onClose={() => {
+          setShowCustomModal(false);
+          setEditingCustomFood(null);
+        }}
       />
     </>
   );
@@ -856,6 +897,16 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+  },
+  editBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: COLORS.accentBorder,
+    backgroundColor: COLORS.accentSoft,
+    justifyContent: "center",
+    alignItems: "center",
   },
   deleteBtn: {
     width: 34,

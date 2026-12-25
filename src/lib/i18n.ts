@@ -596,6 +596,21 @@ const EN_TRANSLATIONS = {
   todayStreakPill: "{days}d streak",
   calendarDetailWaterChip: "Water {ml} ml",
   calendarDetailExerciseChip: "Exercise -{kcal} kcal",
+  quickParseUnmatchedHint: "{count} item(s) not matched — tap to add manually:",
+  customFoodEditTitle: "Edit Custom Food",
+  customFoodEditAria: "Edit {name}",
+  combosSaveSelectedLabel: "Save selected meals as a combo ({count})",
+  combosEditAria: "Rename combo {name}",
+  exerciseDurationAuto: "Auto",
+  exerciseEatBackToggleLabel: "Add exercise burn to daily budget",
+  exerciseEatBackToggleHint:
+    "Keep off when using activity-adjusted or Adaptive TDEE to avoid double counting.",
+  todayExerciseTrackedSeparately: "Tracked separately",
+  planWeightSyncBanner:
+    "Latest weight is {latest} kg (profile: {profile} kg). Recalculate your plan?",
+  planWeightSyncButton: "Sync",
+  confirmDeleteTitle: "Delete item?",
+  confirmDeleteItemBody: "Remove “{name}”? This cannot be undone.",
 } as const;
 
 export type TranslationKey = keyof typeof EN_TRANSLATIONS;
@@ -1182,6 +1197,20 @@ const ZH_CN_TRANSLATIONS: Record<TranslationKey, string> = {
   todayStreakPill: "连记 {days} 天",
   calendarDetailWaterChip: "饮水 {ml} ml",
   calendarDetailExerciseChip: "运动 -{kcal} 千卡",
+  quickParseUnmatchedHint: "有 {count} 项未匹配，点击可手动添加：",
+  customFoodEditTitle: "编辑自定义食物",
+  customFoodEditAria: "编辑 {name}",
+  combosSaveSelectedLabel: "将已选餐食存为套餐（{count} 项）",
+  combosEditAria: "重命名套餐 {name}",
+  exerciseDurationAuto: "默认",
+  exerciseEatBackToggleLabel: "将运动消耗加回每日预算",
+  exerciseEatBackToggleHint:
+    "使用活动系数或自适应 TDEE 时建议关闭，避免重复计算消耗。",
+  todayExerciseTrackedSeparately: "单独记录，未抵扣预算",
+  planWeightSyncBanner: "最新体重为 {latest} kg（档案 {profile} kg），是否同步重算？",
+  planWeightSyncButton: "同步",
+  confirmDeleteTitle: "确认删除？",
+  confirmDeleteItemBody: "确定要删除“{name}”吗？此操作无法撤销。",
 };
 
 export const TRANSLATIONS: Record<LanguageCode, Record<TranslationKey, string>> = {

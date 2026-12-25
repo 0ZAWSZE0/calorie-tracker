@@ -19,6 +19,7 @@ import { confirmAction } from "../../lib/confirm";
 import type { TranslationKey } from "../../lib/i18n";
 import { calculateCaloriePlan, validateProfile } from "../../lib/planner";
 import { MAX_WATER_GOAL_ML, MIN_WATER_GOAL_ML } from "../../lib/water";
+import { getLatestWeightKg, round1 } from "../../lib/weight";
 import type { ActivityLevel, FitnessGoal, Sex, UserProfile } from "../../types/tracker";
 
 type PlanSubTab = "goals" | "account" | "data";
@@ -45,6 +46,7 @@ export default function PlanScreen() {
     applyCaloriePlan,
     setCustomGoal,
     setWaterGoal,
+    setEatBackExerciseCalories,
     loadSampleData,
     importBackupState,
     clearAllData,
@@ -144,6 +146,30 @@ export default function PlanScreen() {
     const plan = calculateCaloriePlan(state.profile);
     return plan.errorKey ? null : plan;
   }, [state.profile]);
+
+  const latestWeightEntry = useMemo(
+    () => getLatestWeightKg(state.weightsByDate),
+    [state.weightsByDate]
+  );
+
+  const weightDriftKg = useMemo(() => {
+    if (!state.profile || !latestWeightEntry) return 0;
+    return round1(latestWeightEntry.weight - state.profile.weightKg);
+  }, [state.profile, latestWeightEntry]);
+
+  const handleSyncLatestWeight = () => {
+    if (!state.profile || !latestWeightEntry) return;
+    const updatedProfile: UserProfile = {
+      ...state.profile,
+      weightKg: latestWeightEntry.weight,
+    };
+    const result = applyCaloriePlan(updatedProfile);
+    if (!result.errorKey) {
+      setPlannerErrorKey("");
+      setGoalErrorKey("");
+      setAppliedCalories(result.targetCalories ?? null);
+    }
+  };
 
   const handleSaveCustomGoal = () => {
     const parsed = Number.parseInt(customGoalInput.trim(), 10);
@@ -357,6 +383,29 @@ export default function PlanScreen() {
               ) : (
                 <Text style={styles.intro}>{t("plannerDescription")}</Text>
               )}
+
+              {state.profile && latestWeightEntry && Math.abs(weightDriftKg) >= 1 ? (
+                <View style={styles.weightSyncBanner}>
+                  <Text style={styles.weightSyncText}>
+                    {t("planWeightSyncBanner", {
+                      latest: latestWeightEntry.weight.toFixed(1),
+                      profile: state.profile.weightKg.toFixed(1),
+                    })}
+                  </Text>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleSyncLatestWeight}
+                    style={({ pressed }) => [
+                      styles.weightSyncBtn,
+                      pressed && styles.primaryBtnPressed,
+                    ]}
+                  >
+                    <Text style={styles.weightSyncBtnText}>
+                      {t("planWeightSyncButton")}
+                    </Text>
+                  </Pressable>
+                </View>
+              ) : null}
 
               {showProfileForm ? (
                 <View style={[styles.formWrap, activePlanResult && styles.formWrapDivider]}>
@@ -578,6 +627,34 @@ export default function PlanScreen() {
                   <Text style={styles.statusBannerText}>{waterGoalStatusText}</Text>
                 </View>
               ) : null}
+
+              <View style={styles.eatBackSettingRow}>
+                <View style={styles.eatBackTextCol}>
+                  <Text style={styles.eatBackLabel}>
+                    {t("exerciseEatBackToggleLabel")}
+                  </Text>
+                  <Text style={styles.eatBackHint}>
+                    {t("exerciseEatBackToggleHint")}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: state.eatBackExerciseCalories }}
+                  accessibilityLabel={t("exerciseEatBackToggleLabel")}
+                  onPress={() => setEatBackExerciseCalories(!state.eatBackExerciseCalories)}
+                  style={[
+                    styles.toggleTrack,
+                    state.eatBackExerciseCalories && styles.toggleTrackActive,
+                  ]}
+                >
+                  <View
+                    style={[
+                      styles.toggleThumb,
+                      state.eatBackExerciseCalories && styles.toggleThumbActive,
+                    ]}
+                  />
+                </Pressable>
+              </View>
             </AppCard>
           </>
         ) : null}
@@ -820,6 +897,85 @@ const styles = StyleSheet.create({
   },
   metricHighlightText: {
     color: COLORS.accent,
+  },
+  weightSyncBanner: {
+    marginTop: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: RADII.md,
+    borderWidth: 1,
+    borderColor: COLORS.infoBorder,
+    backgroundColor: COLORS.infoBg,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  weightSyncText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    color: COLORS.infoText,
+  },
+  weightSyncBtn: {
+    minHeight: 30,
+    paddingHorizontal: 10,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.accent,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  weightSyncBtnText: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#FFFFFF",
+  },
+  eatBackSettingRow: {
+    marginTop: 10,
+    paddingTop: 10,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  eatBackTextCol: {
+    flex: 1,
+    gap: 2,
+  },
+  eatBackLabel: {
+    fontSize: 12,
+    fontWeight: "700",
+    color: COLORS.text,
+  },
+  eatBackHint: {
+    fontSize: 11,
+    color: COLORS.muted,
+    lineHeight: 15,
+  },
+  toggleTrack: {
+    width: 44,
+    height: 26,
+    borderRadius: RADII.pill,
+    backgroundColor: COLORS.trackBg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 2,
+    justifyContent: "center",
+  },
+  toggleTrackActive: {
+    backgroundColor: COLORS.accent,
+    borderColor: COLORS.accent,
+  },
+  toggleThumb: {
+    width: 20,
+    height: 20,
+    borderRadius: RADII.pill,
+    backgroundColor: "#FFFFFF",
+  },
+  toggleThumbActive: {
+    alignSelf: "flex-end",
   },
   deltaNote: {
     fontSize: 12,

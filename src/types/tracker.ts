@@ -117,6 +117,8 @@ export interface RecipeIngredient {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
 }
 
 export interface CustomFoodItem {
@@ -130,6 +132,8 @@ export interface CustomFoodItem {
     proteinG: number;
     carbsG: number;
     fatG: number;
+    fiberG?: number;
+    sodiumMg?: number;
   };
   isRecipe?: boolean;
   servings?: number;
@@ -144,6 +148,7 @@ export interface TrackerState {
   weightsByDate: Record<string, number>;
   targetWeightKg: number | null;
   exerciseByDate: Record<string, ExerciseEntry[]>;
+  eatBackExerciseCalories: boolean;
   savedMeals: SavedMealCombo[];
   customFoods: CustomFoodItem[];
   measurementsByDate: Record<string, BodyMeasurementEntry>;

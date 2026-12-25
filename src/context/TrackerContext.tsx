@@ -1,5 +1,6 @@
 import { getLocales } from "expo-localization";
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AppState, Platform } from "react-native";
 import { resolveDayGoal } from "../lib/calendar";
 import { cloneMealEntries } from "../lib/copyMeals";
 import { clampDateToToday, getTodayISO, isValidISODate } from "../lib/date";
@@ -34,6 +35,7 @@ import type {
   LanguageCode,
   MacroNutrients,
   MealCategory,
+  MealComboItem,
   MealEntry,
   SavedMealCombo,
   TrackerState,
@@ -46,6 +48,7 @@ interface TrackerContextValue {
   setLanguage: (nextLang: LanguageCode) => void;
   t: (key: TranslationKey, params?: Record<string, string | number>) => string;
   state: TrackerState;
+  todayISO: string;
   selectedDate: string;
   setSelectedDate: (dateStr: string) => void;
   getGoalForDate: (dateKey: string) => number;
@@ -79,7 +82,9 @@ interface TrackerContextValue {
   setTargetWeight: (targetKg: number | null) => void;
   addExercise: (input: { name: string; minutes: number; caloriesBurned: number; date?: string }) => ExerciseEntry;
   deleteExercise: (date: string, entryId: string) => void;
+  setEatBackExerciseCalories: (enabled: boolean) => void;
   saveMealCombo: (name: string, entries: ReadonlyArray<MealEntry>) => SavedMealCombo | null;
+  updateMealCombo: (comboId: string, updates: { name: string; items?: MealComboItem[] }) => void;
   deleteMealCombo: (comboId: string) => void;
   logMealCombo: (combo: SavedMealCombo, targetDate?: string) => MealEntry[];
   adjustWater: (date: string, deltaMl: number) => void;
@@ -93,6 +98,7 @@ interface TrackerContextValue {
   setCustomGoal: (goal: number) => void;
   setDayMacroMode: (date: string, mode: DayMacroMode) => void;
   saveCustomFood: (input: Omit<CustomFoodItem, "id" | "createdAt">) => CustomFoodItem;
+  updateCustomFood: (foodId: string, updates: Omit<CustomFoodItem, "id" | "createdAt">) => void;
   deleteCustomFood: (foodId: string) => void;
   upsertMeasurement: (date: string, entry: BodyMeasurementEntry) => void;
   deleteMeasurement: (date: string) => void;
@@ -152,9 +158,51 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const [isReady, setIsReady] = useState(false);
   const [language, setLanguageState] = useState<LanguageCode>(DEFAULT_LANGUAGE);
   const [state, setState] = useState<TrackerState>(() => createEmptyTrackerState(false));
+  const [todayISO, setTodayISO] = useState<string>(() => getTodayISO());
   const [selectedDate, setSelectedDateState] = useState<string>(() => getTodayISO());
   const [dataRevision, setDataRevision] = useState(0);
   const [lastLocalEditAt, setLastLocalEditAt] = useState<string | null>(null);
+  const prevTodayRef = useRef(todayISO);
+
+  // Midnight rollover: keep `todayISO` fresh and advance `selectedDate` if the user was viewing yesterday's "today".
+  useEffect(() => {
+    const checkDateRollover = () => {
+      const nextToday = getTodayISO();
+      const prevToday = prevTodayRef.current;
+      if (nextToday !== prevToday) {
+        prevTodayRef.current = nextToday;
+        setTodayISO(nextToday);
+        setSelectedDateState((curr) => (curr === prevToday ? nextToday : curr));
+      }
+    };
+
+    const intervalId = setInterval(checkDateRollover, 60000);
+    if (Platform.OS === "web") {
+      if (typeof window === "undefined") {
+        return () => clearInterval(intervalId);
+      }
+      const onVisibility = () => {
+        if (typeof document === "undefined" || document.visibilityState === "visible") {
+          checkDateRollover();
+        }
+      };
+      window.addEventListener("focus", checkDateRollover);
+      document.addEventListener("visibilitychange", onVisibility);
+      return () => {
+        clearInterval(intervalId);
+        window.removeEventListener("focus", checkDateRollover);
+        document.removeEventListener("visibilitychange", onVisibility);
+      };
+    }
+
+    const sub = AppState.addEventListener("change", (nextState) => {
+      if (nextState === "active") checkDateRollover();
+    });
+    return () => {
+      clearInterval(intervalId);
+      sub.remove();
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -429,6 +477,16 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
     [persistUpdate]
   );
 
+  const setEatBackExerciseCalories = useCallback(
+    (enabled: boolean) => {
+      persistUpdate((prev) => ({
+        ...prev,
+        eatBackExerciseCalories: Boolean(enabled),
+      }));
+    },
+    [persistUpdate]
+  );
+
   const saveMealCombo = useCallback(
     (name: string, entries: ReadonlyArray<MealEntry>) => {
       const combo = buildComboFromEntries(name, entries, () => createId("combo"));
@@ -438,6 +496,28 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
         savedMeals: [combo, ...prev.savedMeals],
       }));
       return combo;
+    },
+    [persistUpdate]
+  );
+
+  const updateMealCombo = useCallback(
+    (comboId: string, updates: { name: string; items?: MealComboItem[] }) => {
+      const trimmedName = updates.name.trim();
+      if (!trimmedName) return;
+      persistUpdate((prev) => ({
+        ...prev,
+        savedMeals: prev.savedMeals.map((combo) =>
+          combo.id === comboId
+            ? {
+                ...combo,
+                name: trimmedName,
+                ...(updates.items && updates.items.length > 0
+                  ? { items: updates.items }
+                  : {}),
+              }
+            : combo
+        ),
+      }));
     },
     [persistUpdate]
   );
@@ -598,16 +678,16 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
   const setCustomGoal = useCallback(
     (goal: number) => {
       const rounded = Math.round(goal);
-      const todayISO = getTodayISO();
+      const currentToday = getTodayISO();
       persistUpdate((prev) => ({
         ...prev,
         goal: rounded,
         goalByDate: {
           ...prev.goalByDate,
           [selectedDate]: rounded,
-          [todayISO]: rounded,
+          [currentToday]: rounded,
         },
-        plannedGoalType: "",
+        // Preserve plannedGoalType so Goal ETA and Adaptive TDEE retain the user's goal direction.
       }));
     },
     [persistUpdate, selectedDate]
@@ -640,6 +720,27 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
         customFoods: [created, ...prev.customFoods],
       }));
       return created;
+    },
+    [persistUpdate]
+  );
+
+  const updateCustomFood = useCallback(
+    (foodId: string, updates: Omit<CustomFoodItem, "id" | "createdAt">) => {
+      const trimmedName = updates.name.trim();
+      if (!trimmedName) return;
+      persistUpdate((prev) => ({
+        ...prev,
+        customFoods: prev.customFoods.map((item) =>
+          item.id === foodId
+            ? {
+                ...updates,
+                id: item.id,
+                name: trimmedName,
+                createdAt: item.createdAt,
+              }
+            : item
+        ),
+      }));
     },
     [persistUpdate]
   );
@@ -754,6 +855,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setLanguage,
       t,
       state,
+      todayISO,
       selectedDate,
       setSelectedDate,
       getGoalForDate,
@@ -770,7 +872,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setTargetWeight,
       addExercise,
       deleteExercise,
+      setEatBackExerciseCalories,
       saveMealCombo,
+      updateMealCombo,
       deleteMealCombo,
       logMealCombo,
       adjustWater,
@@ -784,6 +888,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setCustomGoal,
       setDayMacroMode,
       saveCustomFood,
+      updateCustomFood,
       deleteCustomFood,
       upsertMeasurement,
       deleteMeasurement,
@@ -803,6 +908,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setLanguage,
       t,
       state,
+      todayISO,
       selectedDate,
       setSelectedDate,
       getGoalForDate,
@@ -819,7 +925,9 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setTargetWeight,
       addExercise,
       deleteExercise,
+      setEatBackExerciseCalories,
       saveMealCombo,
+      updateMealCombo,
       deleteMealCombo,
       logMealCombo,
       adjustWater,
@@ -833,6 +941,7 @@ export function TrackerProvider({ children }: { children: React.ReactNode }) {
       setCustomGoal,
       setDayMacroMode,
       saveCustomFood,
+      updateCustomFood,
       deleteCustomFood,
       upsertMeasurement,
       deleteMeasurement,

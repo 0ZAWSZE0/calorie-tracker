@@ -12,7 +12,7 @@ import {
   sumDayCalories,
   type DayStatus,
 } from "../../lib/calendar";
-import { getTodayISO, shiftMonthKey } from "../../lib/date";
+import { shiftMonthKey } from "../../lib/date";
 import { sumDayExerciseCalories } from "../../lib/exercise";
 import { sumDayMacros } from "../../lib/macros";
 import { MEAL_CATEGORIES, type MealCategory } from "../../types/tracker";
@@ -31,6 +31,7 @@ export default function CalendarScreen() {
   const router = useRouter();
   const {
     state,
+    todayISO,
     selectedDate,
     setSelectedDate,
     getGoalForDate,
@@ -47,7 +48,6 @@ export default function CalendarScreen() {
     setCalendarDate(selectedDate);
   }, [selectedDate]);
 
-  const todayISO = getTodayISO();
   const currentMonthKey = todayISO.slice(0, 7);
 
   const monthData = useMemo(
@@ -57,9 +57,21 @@ export default function CalendarScreen() {
         state.entriesByDate,
         state.goalByDate,
         state.goal,
-        todayISO
+        todayISO,
+        {
+          exerciseByDate: state.exerciseByDate,
+          eatBackExerciseCalories: state.eatBackExerciseCalories,
+        }
       ),
-    [monthKey, state.entriesByDate, state.goalByDate, state.goal, todayISO]
+    [
+      monthKey,
+      state.entriesByDate,
+      state.goalByDate,
+      state.goal,
+      todayISO,
+      state.exerciseByDate,
+      state.eatBackExerciseCalories,
+    ]
   );
 
   const isAtMaxMonth = monthData.monthKey >= currentMonthKey;
@@ -76,15 +88,22 @@ export default function CalendarScreen() {
   const selectedEntries = state.entriesByDate[activeCalendarDate] ?? [];
   const selectedConsumed = sumDayCalories(selectedEntries);
   const selectedDayGoal = getGoalForDate(activeCalendarDate);
-  const selectedStatus = getDayStatus(selectedConsumed, selectedDayGoal, selectedEntries.length);
-  const selectedMinorOver =
-    selectedStatus === "over" && isMinorOverage(selectedConsumed, selectedDayGoal);
-  const selectedMacros = useMemo(() => sumDayMacros(selectedEntries), [selectedEntries]);
-  const selectedWaterMl = state.waterMlByDate[activeCalendarDate] ?? 0;
   const selectedBurned = useMemo(
     () => sumDayExerciseCalories(state.exerciseByDate[activeCalendarDate] ?? []),
     [state.exerciseByDate, activeCalendarDate]
   );
+  const selectedEffectiveGoal = state.eatBackExerciseCalories
+    ? selectedDayGoal + selectedBurned
+    : selectedDayGoal;
+  const selectedStatus = getDayStatus(
+    selectedConsumed,
+    selectedEffectiveGoal,
+    selectedEntries.length
+  );
+  const selectedMinorOver =
+    selectedStatus === "over" && isMinorOverage(selectedConsumed, selectedEffectiveGoal);
+  const selectedMacros = useMemo(() => sumDayMacros(selectedEntries), [selectedEntries]);
+  const selectedWaterMl = state.waterMlByDate[activeCalendarDate] ?? 0;
 
   const getStatusLabel = (status: DayStatus, minorOver = false) => {
     if (status === "within") return t("calendarStatusWithin");
@@ -157,9 +176,8 @@ export default function CalendarScreen() {
             <Pressable
               accessibilityRole="button"
               onPress={() => {
-                const nowISO = getTodayISO();
-                setMonthKey(nowISO.slice(0, 7));
-                setCalendarDate(nowISO);
+                setMonthKey(todayISO.slice(0, 7));
+                setCalendarDate(todayISO);
               }}
               style={({ pressed }) => [styles.thisMonthBtn, pressed && styles.pressed]}
             >
@@ -256,7 +274,7 @@ export default function CalendarScreen() {
               const { day } = cell;
               const isSelected = day.date === activeCalendarDate;
               const isFuture = day.date > todayISO;
-              const minorOver = day.status === "over" && isMinorOverage(day.consumed, day.goal);
+              const minorOver = day.status === "over" && isMinorOverage(day.consumed, day.effectiveGoal);
               return (
                 <View key={cell.key} style={styles.cellSlot}>
                   <Pressable
@@ -270,7 +288,7 @@ export default function CalendarScreen() {
                         ? t("calendarDayLoggedAria", {
                             date: day.date,
                             consumed: day.consumed,
-                            goal: day.goal,
+                            goal: day.effectiveGoal,
                             status: minorOver
                               ? t("calendarStatusClose")
                               : getStatusLabel(day.status),

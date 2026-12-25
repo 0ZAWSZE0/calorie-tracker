@@ -332,6 +332,7 @@ export function buildSampleDataset(
     weightsByDate,
     targetWeightKg: 65.0,
     exerciseByDate,
+    eatBackExerciseCalories: false,
     savedMeals,
     customFoods: [],
     measurementsByDate: {

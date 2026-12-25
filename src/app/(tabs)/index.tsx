@@ -40,6 +40,7 @@ import {
 } from "../../lib/macros";
 import { buildQuickFoodSuggestions } from "../../lib/recents";
 import { getWaterSummary, WATER_STEP_ML } from "../../lib/water";
+import { getLatestWeightKg } from "../../lib/weight";
 import {
   MEAL_CATEGORIES,
   type MacroNutrients,
@@ -59,6 +60,7 @@ export default function TodayScreen() {
   const {
     language,
     state,
+    todayISO,
     selectedDate,
     getGoalForDate,
     getCategoryLabel,
@@ -127,15 +129,19 @@ export default function TodayScreen() {
   const dayMacros = useMemo(() => sumDayMacros(entries), [entries]);
   const dayGoal = getGoalForDate(selectedDate);
   const dayMode = state.dayModeByDate[selectedDate] ?? "rest";
+  const effectiveWeightKg = useMemo(
+    () => getLatestWeightKg(state.weightsByDate, selectedDate)?.weight ?? state.profile?.weightKg,
+    [state.weightsByDate, selectedDate, state.profile?.weightKg]
+  );
   const baseMacroTargets = useMemo(
-    () => calculateMacroTargets(dayGoal, state.profile?.weightKg, state.profile?.goal),
-    [dayGoal, state.profile?.weightKg, state.profile?.goal]
+    () => calculateMacroTargets(dayGoal, effectiveWeightKg, state.profile?.goal),
+    [dayGoal, effectiveWeightKg, state.profile?.goal]
   );
   const macroTargets = useMemo(
     () => applyMacroCycling(baseMacroTargets, dayMode),
     [baseMacroTargets, dayMode]
   );
-  const effectiveBudget = dayGoal + burned;
+  const effectiveBudget = state.eatBackExerciseCalories ? dayGoal + burned : dayGoal;
   const diff = effectiveBudget - consumed;
   const isOver = diff < 0;
   const isOverMajor = isOver && !isMinorOverage(consumed, effectiveBudget);
@@ -203,14 +209,14 @@ export default function TodayScreen() {
   );
 
   const currentStreak = useMemo(
-    () => calculateLoggingStreak(state.entriesByDate, getTodayISO()),
-    [state.entriesByDate]
+    () => calculateLoggingStreak(state.entriesByDate, todayISO),
+    [state.entriesByDate, todayISO]
   );
 
   const openAddMealSheet = (category?: MealCategory, autoQuickParse = false) => {
     const defaultCat =
       category ??
-      (selectedDate === getTodayISO()
+      (selectedDate === todayISO
         ? suggestMealCategoryByHour(new Date().getHours())
         : (MEAL_CATEGORIES.find((cat) => groupedEntries[cat].length === 0) ?? "Breakfast"));
     setAddMealPrefill(null);
@@ -290,6 +296,8 @@ export default function TodayScreen() {
       proteinG: scaled.proteinG,
       carbsG: scaled.carbsG,
       fatG: scaled.fatG,
+      fiberG: scaled.fiberG,
+      sodiumMg: scaled.sodiumMg,
     });
     setShowAddMeal(true);
   };
@@ -313,6 +321,8 @@ export default function TodayScreen() {
       proteinG: scaled.proteinG,
       carbsG: scaled.carbsG,
       fatG: scaled.fatG,
+      fiberG: scaled.fiberG,
+      sodiumMg: scaled.sodiumMg,
     });
     setUndoToast({
       text: t("quickAddAddedStatus", { name: scaled.name, calories: scaled.calories }),
@@ -570,6 +580,13 @@ export default function TodayScreen() {
                     {burned > 0 ? `-${burned}` : "0"} {t("unitKcal")}
                   </Text>
                 </View>
+                {!state.eatBackExerciseCalories && burned > 0 ? (
+                  <View style={styles.densityMetaRow}>
+                    <Text style={styles.exerciseSeparateNote}>
+                      {t("todayExerciseTrackedSeparately")}
+                    </Text>
+                  </View>
+                ) : null}
                 <View style={[styles.breakdownRow, styles.breakdownDivider]}>
                   <Text style={styles.breakdownLabelStrong}>{t("netLabelShort")}</Text>
                   <Text style={styles.breakdownValueStrong}>
@@ -1141,7 +1158,14 @@ export default function TodayScreen() {
         onClose={() => setEditingEntry(null)}
         onSave={(entryId, updates) => updateMeal(selectedDate, entryId, updates)}
         onDuplicate={handleDuplicateMeal}
-        onDelete={(entryId) => deleteMeal(selectedDate, entryId)}
+        onDelete={(entryId) => {
+          const target = entries.find((item) => item.id === entryId);
+          if (target) {
+            handleDeleteMealWithUndo(target);
+          } else {
+            deleteMeal(selectedDate, entryId);
+          }
+        }}
       />
 
       <CopyYesterdayModal
@@ -1390,6 +1414,11 @@ const styles = StyleSheet.create({
     fontSize: 10,
     fontWeight: "700",
     color: MACRO_COLORS.protein.text,
+  },
+  exerciseSeparateNote: {
+    fontSize: 10,
+    fontWeight: "600",
+    color: COLORS.muted,
   },
   spreadWrap: {
     marginTop: 10,

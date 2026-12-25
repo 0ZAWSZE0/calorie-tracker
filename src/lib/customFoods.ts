@@ -56,6 +56,12 @@ export function sanitizeCustomFoods(raw: unknown): CustomFoodItem[] {
           typeof p.fatG === "number" && Number.isFinite(p.fatG) && p.fatG >= 0
             ? round1(Math.min(100, p.fatG))
             : 0,
+        ...(typeof p.fiberG === "number" && Number.isFinite(p.fiberG) && p.fiberG >= 0
+          ? { fiberG: round1(Math.min(200, p.fiberG)) }
+          : {}),
+        ...(typeof p.sodiumMg === "number" && Number.isFinite(p.sodiumMg) && p.sodiumMg >= 0
+          ? { sodiumMg: Math.round(Math.min(20000, p.sodiumMg)) }
+          : {}),
       },
       isRecipe: Boolean(entry.isRecipe),
       servings:
@@ -73,7 +79,7 @@ export function sanitizeCustomFoods(raw: unknown): CustomFoodItem[] {
   return clean;
 }
 
-/** Computes total, per-serving weight, and per-100g macros for a multi-ingredient recipe. */
+/** Computes total, per-serving weight, and per-100g macros/micros for a multi-ingredient recipe. */
 export function calculateRecipeSummary(
   ingredients: ReadonlyArray<RecipeIngredient>,
   servings: number
@@ -84,7 +90,16 @@ export function calculateRecipeSummary(
   perServingProteinG: number;
   perServingCarbsG: number;
   perServingFatG: number;
-  per100g: { calories: number; proteinG: number; carbsG: number; fatG: number };
+  perServingFiberG?: number;
+  perServingSodiumMg?: number;
+  per100g: {
+    calories: number;
+    proteinG: number;
+    carbsG: number;
+    fatG: number;
+    fiberG?: number;
+    sodiumMg?: number;
+  };
 } {
   const safeServings =
     Number.isFinite(servings) && servings >= 1 ? Math.round(servings) : 1;
@@ -94,6 +109,10 @@ export function calculateRecipeSummary(
   let totalP = 0;
   let totalC = 0;
   let totalF = 0;
+  let totalFiber = 0;
+  let totalSodium = 0;
+  let hasFiber = false;
+  let hasSodium = false;
 
   for (const ing of ingredients) {
     totalGrams += Math.max(0, ing.grams);
@@ -101,6 +120,14 @@ export function calculateRecipeSummary(
     totalP += Math.max(0, ing.proteinG);
     totalC += Math.max(0, ing.carbsG);
     totalF += Math.max(0, ing.fatG);
+    if (typeof ing.fiberG === "number" && Number.isFinite(ing.fiberG)) {
+      totalFiber += Math.max(0, ing.fiberG);
+      hasFiber = true;
+    }
+    if (typeof ing.sodiumMg === "number" && Number.isFinite(ing.sodiumMg)) {
+      totalSodium += Math.max(0, ing.sodiumMg);
+      hasSodium = true;
+    }
   }
 
   const safeTotalGrams = totalGrams > 0 ? totalGrams : 100;
@@ -113,11 +140,15 @@ export function calculateRecipeSummary(
     perServingProteinG: round1(totalP / safeServings),
     perServingCarbsG: round1(totalC / safeServings),
     perServingFatG: round1(totalF / safeServings),
+    ...(hasFiber ? { perServingFiberG: round1(totalFiber / safeServings) } : {}),
+    ...(hasSodium ? { perServingSodiumMg: Math.round(totalSodium / safeServings) } : {}),
     per100g: {
       calories: Math.max(1, Math.round(totalCal * factor)),
       proteinG: round1(totalP * factor),
       carbsG: round1(totalC * factor),
       fatG: round1(totalF * factor),
+      ...(hasFiber ? { fiberG: round1(totalFiber * factor) } : {}),
+      ...(hasSodium ? { sodiumMg: Math.round(totalSodium * factor) } : {}),
     },
   };
 }
@@ -143,6 +174,12 @@ export function customFoodToStarterItem(food: CustomFoodItem): StarterFoodItem {
     proteinG: round1(food.per100g.proteinG * ratio),
     carbsG: round1(food.per100g.carbsG * ratio),
     fatG: round1(food.per100g.fatG * ratio),
+    ...(typeof food.per100g.fiberG === "number"
+      ? { fiberG: round1(food.per100g.fiberG * ratio) }
+      : {}),
+    ...(typeof food.per100g.sodiumMg === "number"
+      ? { sodiumMg: Math.round(food.per100g.sodiumMg * ratio) }
+      : {}),
     tags: ["custom", "自定义", food.isRecipe ? "recipe" : "food"],
   };
 }

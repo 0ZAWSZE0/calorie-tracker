@@ -54,6 +54,7 @@ export function createEmptyTrackerState(clearedByUser = false): TrackerState {
     weightsByDate: {},
     targetWeightKg: null,
     exerciseByDate: {},
+    eatBackExerciseCalories: false,
     savedMeals: [],
     customFoods: [],
     measurementsByDate: {},
@@ -147,6 +148,7 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
   const weightsByDate = sanitizeWeightsMap(parsed.weightsByDate);
   const targetWeightKg = sanitizeTargetWeight(parsed.targetWeightKg);
   const exerciseByDate = sanitizeExerciseByDate(parsed.exerciseByDate);
+  const eatBackExerciseCalories = Boolean(parsed.eatBackExerciseCalories);
   const savedMeals = sanitizeSavedMeals(parsed.savedMeals);
   const customFoods = sanitizeCustomFoods(parsed.customFoods);
   const measurementsByDate = sanitizeMeasurementsMap(parsed.measurementsByDate);
@@ -180,6 +182,7 @@ export function sanitizeTrackerState(rawInput: unknown): TrackerState {
     weightsByDate,
     targetWeightKg,
     exerciseByDate,
+    eatBackExerciseCalories,
     savedMeals,
     customFoods,
     measurementsByDate,

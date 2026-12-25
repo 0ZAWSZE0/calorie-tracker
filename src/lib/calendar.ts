@@ -1,4 +1,4 @@
-import type { LanguageCode, MealEntry } from "../types/tracker";
+import type { ExerciseEntry, LanguageCode, MealEntry } from "../types/tracker";
 import {
   formatISODate,
   getDaysInMonth,
@@ -7,6 +7,7 @@ import {
   isValidMonthKey,
   shiftISODate,
 } from "./date";
+import { sumDayExerciseCalories } from "./exercise";
 
 export type DayStatus = "empty" | "within" | "over";
 
@@ -16,8 +17,15 @@ export interface CalendarDayInfo {
   entryCount: number;
   consumed: number;
   goal: number;
+  burned: number;
+  effectiveGoal: number;
   status: DayStatus;
   isToday: boolean;
+}
+
+export interface MonthCalendarOptions {
+  exerciseByDate?: Record<string, ExerciseEntry[]>;
+  eatBackExerciseCalories?: boolean;
 }
 
 export interface MonthCalendarData {
@@ -144,7 +152,8 @@ export function buildMonthCalendar(
   entriesByDate: Record<string, MealEntry[]>,
   goalByDate: Record<string, number>,
   fallbackGoal: number,
-  todayISO: string
+  todayISO: string,
+  options?: MonthCalendarOptions
 ): MonthCalendarData {
   const safeMonth = isValidMonthKey(monthKey)
     ? monthKey
@@ -154,6 +163,8 @@ export function buildMonthCalendar(
   const [year, month] = safeMonth.split("-").map(Number);
   const daysInMonth = getDaysInMonth(year, month);
   const leadingBlanks = getFirstWeekday(year, month);
+  const eatBackExercise = Boolean(options?.eatBackExerciseCalories);
+  const exerciseByDate = options?.exerciseByDate;
 
   const days: CalendarDayInfo[] = [];
   let loggedDays = 0;
@@ -167,7 +178,9 @@ export function buildMonthCalendar(
     const entryCount = entries.length;
     const consumed = sumDayCalories(entries);
     const goal = resolveDayGoal(date, goalByDate, fallbackGoal);
-    const status = getDayStatus(consumed, goal, entryCount);
+    const burned = eatBackExercise ? sumDayExerciseCalories(exerciseByDate?.[date]) : 0;
+    const effectiveGoal = goal + burned;
+    const status = getDayStatus(consumed, effectiveGoal, entryCount);
 
     if (entryCount > 0) {
       loggedDays += 1;
@@ -175,7 +188,7 @@ export function buildMonthCalendar(
       if (status === "within") {
         onTargetDays += 1;
       }
-      if (isWithinToleranceBand(consumed, goal)) {
+      if (isWithinToleranceBand(consumed, effectiveGoal)) {
         withinBandDays += 1;
       }
     }
@@ -186,6 +199,8 @@ export function buildMonthCalendar(
       entryCount,
       consumed,
       goal,
+      burned,
+      effectiveGoal,
       status,
       isToday: date === todayISO,
     });

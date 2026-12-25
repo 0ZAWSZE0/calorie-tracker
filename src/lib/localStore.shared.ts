@@ -154,6 +154,8 @@ create table if not exists custom_foods (
   protein_per_100g real not null,
   carbs_per_100g real not null,
   fat_per_100g real not null,
+  fiber_per_100g real,
+  sodium_mg_per_100g integer,
   is_recipe integer not null,
   servings integer,
   ingredients_json text,

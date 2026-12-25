@@ -140,6 +140,11 @@ export function CopyYesterdayModal({
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <View style={styles.backdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+        />
         <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
           <View style={styles.headerRow}>
             <View style={styles.headerTextCol}>

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
 import { estimateAdaptiveTdee } from "../lib/adaptiveTdee";
-import { getTodayISO } from "../lib/date";
+import { getLatestWeightKg } from "../lib/weight";
 import { AppCard } from "./AppCard";
 
 interface AdaptiveTdeeCardProps {
@@ -12,20 +12,36 @@ interface AdaptiveTdeeCardProps {
 }
 
 export function AdaptiveTdeeCard({ staticTdee }: AdaptiveTdeeCardProps) {
-  const { state, applyAdaptiveGoal, t } = useTracker();
+  const { state, todayISO, applyAdaptiveGoal, t } = useTracker();
   const [appliedKcal, setAppliedKcal] = useState<number | null>(null);
+
+  const currentWeightKg = useMemo(
+    () => getLatestWeightKg(state.weightsByDate)?.weight ?? state.profile?.weightKg ?? null,
+    [state.weightsByDate, state.profile?.weightKg]
+  );
 
   const result = useMemo(
     () =>
       estimateAdaptiveTdee({
         entriesByDate: state.entriesByDate,
         weightsByDate: state.weightsByDate,
-        referenceDate: getTodayISO(),
+        referenceDate: todayISO,
         staticTdee,
         goalType: state.plannedGoalType,
         sex: state.profile?.sex ?? "male",
+        targetWeightKg: state.targetWeightKg,
+        currentWeightKg,
       }),
-    [state.entriesByDate, state.weightsByDate, staticTdee, state.plannedGoalType, state.profile?.sex]
+    [
+      state.entriesByDate,
+      state.weightsByDate,
+      todayISO,
+      staticTdee,
+      state.plannedGoalType,
+      state.profile?.sex,
+      state.targetWeightKg,
+      currentWeightKg,
+    ]
   );
 
   const confidenceKey =

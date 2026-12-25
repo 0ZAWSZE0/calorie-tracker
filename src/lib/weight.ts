@@ -98,6 +98,42 @@ export function getSortedWeightEntries(weightsByDate: Record<string, number>): W
     .map(([date, weight]) => ({ date, weight }));
 }
 
+/** Returns the latest weigh-in on or before `upToDate` (or latest overall if none match). */
+export function getLatestWeightKg(
+  weightsByDate: Record<string, number>,
+  upToDate?: string
+): WeightEntry | null {
+  const sorted = getSortedWeightEntries(weightsByDate);
+  if (sorted.length === 0) return null;
+  if (upToDate && isValidISODate(upToDate)) {
+    for (let i = sorted.length - 1; i >= 0; i -= 1) {
+      if (sorted[i].date <= upToDate) {
+        return sorted[i];
+      }
+    }
+  }
+  return sorted[sorted.length - 1];
+}
+
+/** Computes observed daily weight change (kg/day) from trailing 21-day EMA trend series. */
+export function computeObservedDailyWeightRate(
+  sortedEntries: WeightEntry[],
+  minSpanDays = 7
+): number | null {
+  if (sortedEntries.length < 2) return null;
+  const trendSeries = computeTrendWeight(sortedEntries);
+  if (trendSeries.length < 2) return null;
+  const latestDate = trendSeries[trendSeries.length - 1].date;
+  const cutoffDay = parseUtcDayNumber(latestDate) - 20;
+  const window = trendSeries.filter((e) => parseUtcDayNumber(e.date) >= cutoffDay);
+  if (window.length < 2) return null;
+  const first = window[0];
+  const last = window[window.length - 1];
+  const spanDays = parseUtcDayNumber(last.date) - parseUtcDayNumber(first.date);
+  if (spanDays < minSpanDays) return null;
+  return (last.weight - first.weight) / spanDays;
+}
+
 export function filterWeightEntriesByRange(
   sortedEntries: WeightEntry[],
   rangeKey: WeightRangeKey,
@@ -231,12 +267,13 @@ export function computeMovingAverage(
   });
 }
 
-/** Projects estimated days and target date from planned daily kcal offset (~7700 kcal/kg). */
+/** Projects estimated days and target date from planned daily kcal offset (~7700 kcal/kg) or observed trend rate. */
 export function calculateGoalProjection(
   currentWeightKg: number | null,
   targetWeightKg: number | null,
   goalType: FitnessGoal | "",
-  referenceDate: string
+  referenceDate: string,
+  options?: { observedDailyKgChange?: number | null }
 ): GoalProjection {
   if (currentWeightKg === null || targetWeightKg === null) {
     return { status: "unset", remainingKg: null, estimatedDays: null, projectedDate: null };
@@ -249,6 +286,24 @@ export function calculateGoalProjection(
 
   const dailyOffset = goalType ? GOAL_PLANS[goalType] : 0;
   if (dailyOffset === 0) {
+    const observed = options?.observedDailyKgChange;
+    if (
+      typeof observed === "number" &&
+      Number.isFinite(observed) &&
+      Math.abs(observed) >= 0.005 &&
+      ((remainingKg < 0 && observed < 0) || (remainingKg > 0 && observed > 0))
+    ) {
+      const estimatedDays = Math.max(1, Math.round(Math.abs(remainingKg) / Math.abs(observed)));
+      const projectedDate = isValidISODate(referenceDate)
+        ? shiftISODate(referenceDate, estimatedDays)
+        : null;
+      return {
+        status: "onTrack",
+        remainingKg,
+        estimatedDays,
+        projectedDate,
+      };
+    }
     return { status: "maintain", remainingKg, estimatedDays: null, projectedDate: null };
   }
 

@@ -17,6 +17,8 @@ export interface Per100gNutrition {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
 }
 
 export interface RawFoodRecord {

@@ -317,6 +317,13 @@ export function mergeTrackerStates(options: {
     remote.targetWeightKg,
     preferLocal
   );
+  const eatBackExerciseCalories = mergeScalar(
+    hasBase,
+    base?.eatBackExerciseCalories,
+    local.eatBackExerciseCalories,
+    remote.eatBackExerciseCalories,
+    preferLocal
+  );
   const waterGoalMl = mergeScalar(
     hasBase,
     base?.waterGoalMl,
@@ -332,7 +339,15 @@ export function mergeTrackerStates(options: {
     preferLocal
   );
 
-  for (const s of [goal, plannedGoalType, profile, targetWeightKg, waterGoalMl, fastingState]) {
+  for (const s of [
+    goal,
+    plannedGoalType,
+    profile,
+    targetWeightKg,
+    eatBackExerciseCalories,
+    waterGoalMl,
+    fastingState,
+  ]) {
     if (s.conflict) conflictCount += 1;
   }
 
@@ -413,6 +428,7 @@ export function mergeTrackerStates(options: {
     weightsByDate: weightsByDate.map,
     targetWeightKg: targetWeightKg.value,
     exerciseByDate: exerciseByDate.map,
+    eatBackExerciseCalories: eatBackExerciseCalories.value,
     savedMeals: savedMeals.list,
     customFoods: customFoods.list,
     measurementsByDate: measurementsByDate.map,
@@ -456,6 +472,7 @@ function normalizeForCompare(
     weightsByDate: state.weightsByDate,
     targetWeightKg: state.targetWeightKg,
     exerciseByDate: state.exerciseByDate,
+    eatBackExerciseCalories: state.eatBackExerciseCalories,
     savedMeals: state.savedMeals,
     customFoods: state.customFoods,
     measurementsByDate: state.measurementsByDate,

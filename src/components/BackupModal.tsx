@@ -165,6 +165,11 @@ export function BackupModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.backdrop}
       >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+        />
         <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
           <View style={styles.headerRow}>
             <View style={styles.headerTextCol}>

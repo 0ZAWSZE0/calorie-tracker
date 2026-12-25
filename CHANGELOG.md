@@ -14,10 +14,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Quick portion scaler (`0.5×` / `1.5×` / `2×`) and `Duplicate` action inside `MealEditorModal`.
 - Daily streak pill on `Today` and Day Details macro, water, and exercise chips on `Calendar`.
 - Mandatory release notes pipeline: `CHANGELOG.md`, `scripts/release-notes.mjs`, automatic `version:check` enforcement, `version:bump` promotion of `[Unreleased]`, and GitHub Actions release note publishing (replacing bare `--generate-notes`).
+- Explicit `Add exercise burn to daily budget` setting (`eatBackExerciseCalories`, default off) synced across SQLite, JSON backups, and Supabase (`0004` migration), with unified status logic across `Today`, `Calendar`, and `WeeklyInsightCard`.
+- Reference fiber (`g`) and sodium (`mg`) values across all 151 built-in foods plus custom food/recipe fiber & sodium support, flowing through `FoodLibraryModal`, `CustomFoodModal`, and offline Quick-Parse.
+- Unmatched-item surfacing in multi-item Quick-Parse batches with 1-tap manual prefill chips so items are never silently dropped.
+- Full editing for custom foods/recipes, selective meal-item saving & inline rename for saved meal combos, quick preset duration selector (`Auto` / `15m` / `30m` / `45m` / `60m`) in `ExerciseCard`, and a 1-tap weight-sync prompt in `Plan` when logged weight drifts by `≥1 kg`.
+- Live midnight rollover for `todayISO`, delete confirmation dialogs on destructive rows, Undo toast when deleting from `MealEditorModal`, and backdrop tap-to-dismiss on modals and sheets.
 
 ### Changed
 - Cleaner `0 kcal` exercise display on `Today`.
 - Zero-shame amber status styling for the 7-day Calorie Bank in `WeeklyInsightCard` and parity status pills on `Calendar`.
+- Moved `QuickFoodChips` (favorites & recents) above manual inputs in `AddMealModal` and filed tapped chips under the active meal category.
+- Preserved `plannedGoalType` on manual calorie goal overrides, added observed-trend fallback for Goal ETA, and inferred direction from target weight inside Adaptive TDEE.
+- Used latest logged body weight for `Today` protein targets and `ExerciseCard` MET burn estimates.
 
 ### Fixed
 - Capped future date selection on `Calendar` at today.

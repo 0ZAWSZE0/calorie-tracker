@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { COLORS, RADII } from "../constants/theme";
 import { useTracker } from "../context/TrackerContext";
+import { confirmAction } from "../lib/confirm";
 import { isValidISODate } from "../lib/date";
 import type { TranslationKey } from "../lib/i18n";
 import {
@@ -197,7 +198,17 @@ export function MeasurementsView() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t("bodyDeleteAria", { date })}
-                    onPress={() => deleteMeasurement(date)}
+                    onPress={() => {
+                      void (async () => {
+                        const ok = await confirmAction(
+                          t("confirmDeleteTitle"),
+                          t("confirmDeleteItemBody", { name: date }),
+                          t("deleteEntryButton"),
+                          t("cancelButton")
+                        );
+                        if (ok) deleteMeasurement(date);
+                      })();
+                    }}
                     style={styles.deleteBtn}
                   >
                     <Ionicons name="trash-outline" size={16} color={COLORS.danger} />

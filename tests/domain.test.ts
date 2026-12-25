@@ -66,7 +66,7 @@ import {
   searchFoodLibrary,
   STARTER_FOOD_LIBRARY,
 } from "../src/lib/foodLibrary";
-import { classifyGi, getFoodGiInfo } from "../src/lib/foodMeta";
+import { classifyGi, getFoodGiInfo, getFoodMicrosPer100g } from "../src/lib/foodMeta";
 import { detectInitialLanguage, TRANSLATIONS, translate } from "../src/lib/i18n";
 import { calculateWeeklyInsight } from "../src/lib/insights";
 import {
@@ -139,8 +139,10 @@ import {
   buildChartGeometry,
   calculateGoalProjection,
   computeMovingAverage,
+  computeObservedDailyWeightRate,
   computeTrendWeight,
   filterWeightEntriesByRange,
+  getLatestWeightKg,
   getSortedWeightEntries,
   interpolateMissingWeights,
   sanitizeTargetWeight,
@@ -1422,4 +1424,182 @@ test("multi-item quick parse batches, time-smart meal category, and meal draft p
     { calories: "5000", protein: "1000", carbs: "200", fat: "100", fiber: "200", sodium: "20000" }
   );
   assert.deepEqual(scaleMealDraftValues(baseDraft, 0), baseDraft);
+});
+
+test("phase 1 consistency: exercise budget parity, live weight, Goal ETA fallback, Adaptive TDEE inference, micros coverage, and unmatched quick-parse clauses", () => {
+  // 1) Calendar & WeeklyInsight obey eatBackExerciseCalories identically
+  const meals = {
+    "2026-12-20": [{ id: "m1", name: "Dinner", calories: 2200, category: "Dinner" as const, createdAt: "t" }],
+  };
+  const exercises = {
+    "2026-12-20": [{ id: "e1", name: "Run", minutes: 30, caloriesBurned: 300, createdAt: "t" }],
+  };
+  const calOff = buildMonthCalendar("2026-12", meals, {}, 2000, "2026-12-20", {
+    exerciseByDate: exercises,
+    eatBackExerciseCalories: false,
+  });
+  const dayOff = calOff.days.find((d) => d.date === "2026-12-20");
+  assert.equal(dayOff?.status, "over");
+  assert.equal(dayOff?.burned, 0);
+  assert.equal(dayOff?.effectiveGoal, 2000);
+
+  const calOn = buildMonthCalendar("2026-12", meals, {}, 2000, "2026-12-20", {
+    exerciseByDate: exercises,
+    eatBackExerciseCalories: true,
+  });
+  const dayOn = calOn.days.find((d) => d.date === "2026-12-20");
+  assert.equal(dayOn?.status, "within");
+  assert.equal(dayOn?.burned, 300);
+  assert.equal(dayOn?.effectiveGoal, 2300);
+
+  const insightOff = calculateWeeklyInsight(meals, {}, 2000, {}, "2026-12-20", "maintain", exercises, false);
+  assert.equal(insightOff.onTargetDays, 0);
+  assert.equal(insightOff.weeklyNetKcal, 2200);
+  const insightOn = calculateWeeklyInsight(meals, {}, 2000, {}, "2026-12-20", "maintain", exercises, true);
+  assert.equal(insightOn.onTargetDays, 1);
+  assert.equal(insightOn.weeklyNetKcal, 1900);
+
+  // 2) Latest weight helper, observed rate, and Goal ETA fallback when goalType is ""
+  const weights = {
+    "2026-12-01": 72.0,
+    "2026-12-10": 71.2,
+    "2026-12-20": 70.0,
+  };
+  assert.equal(getLatestWeightKg(weights)?.weight, 70.0);
+  assert.equal(getLatestWeightKg(weights, "2026-12-15")?.weight, 71.2);
+  const observedRate = computeObservedDailyWeightRate(getSortedWeightEntries(weights));
+  assert.ok(observedRate !== null && observedRate < 0);
+  const observedEta = calculateGoalProjection(70.0, 66.0, "", "2026-12-20", {
+    observedDailyKgChange: observedRate,
+  });
+  assert.equal(observedEta.status, "onTrack");
+  assert.ok(observedEta.estimatedDays !== null && observedEta.estimatedDays > 0);
+
+  // 3) Adaptive TDEE infers goal direction from target weight when goalType is ""
+  const sample = buildSampleDataset("2026-12-20", "en");
+  const inferredLoss = estimateAdaptiveTdee({
+    entriesByDate: sample.entriesByDate,
+    weightsByDate: sample.weightsByDate,
+    referenceDate: "2026-12-20",
+    staticTdee: 2500,
+    goalType: "",
+    sex: "male",
+    targetWeightKg: 64.0,
+    currentWeightKg: 68.4,
+  });
+  assert.equal(inferredLoss.status, "ready");
+  assert.ok(
+    inferredLoss.suggestedGoalKcal !== null &&
+      inferredLoss.adaptiveTdee !== null &&
+      inferredLoss.suggestedGoalKcal < inferredLoss.adaptiveTdee
+  );
+
+  // 4) Fiber & sodium metadata covers every built-in food item and scales cleanly
+  for (const item of STARTER_FOOD_LIBRARY) {
+    const micros = getFoodMicrosPer100g(item.id);
+    assert.ok(micros !== null, `Missing fiber/sodium metadata for ${item.id}`);
+    assert.ok(typeof item.per100g.fiberG === "number" && item.per100g.fiberG >= 0);
+    assert.ok(typeof item.per100g.sodiumMg === "number" && item.per100g.sodiumMg >= 0);
+  }
+  const oats = STARTER_FOOD_LIBRARY.find((item) => item.id === "oatmeal-dry");
+  assert.ok(oats);
+  const oatsScaled = scaleFoodByGrams(oats, 50, "en");
+  assert.equal(oatsScaled.fiberG, 5.3);
+  assert.equal(oatsScaled.sodiumMg, 2);
+  const oatsMult = scaleStarterFood(oats, 2, "en");
+  assert.equal(typeof oatsMult.fiberG, "number");
+  assert.equal(typeof oatsMult.sodiumMg, "number");
+  const oatsQuick = parseQuickMealText("50g oatmeal", "en");
+  assert.equal(oatsQuick[0]?.fiberG, 5.3);
+
+  // 5) Custom recipe micros summary & starter conversion
+  const recipeWithMicros = calculateRecipeSummary(
+    [
+      {
+        foodId: "oatmeal-dry",
+        name: "Oats",
+        grams: 100,
+        calories: 377,
+        proteinG: 10.1,
+        carbsG: 67.4,
+        fatG: 6.7,
+        fiberG: 10.6,
+        sodiumMg: 4,
+      },
+      {
+        foodId: "soy-sauce",
+        name: "Soy sauce",
+        grams: 10,
+        calories: 6,
+        proteinG: 0.6,
+        carbsG: 0.8,
+        fatG: 0,
+        fiberG: 0.1,
+        sodiumMg: 576,
+      },
+    ],
+    2
+  );
+  assert.equal(recipeWithMicros.perServingFiberG, 5.4);
+  assert.equal(recipeWithMicros.perServingSodiumMg, 290);
+  const customWithMicros = customFoodToStarterItem({
+    id: "cf-micro",
+    name: "Fiber Bowl",
+    servingLabel: "1 bowl",
+    defaultServingG: 200,
+    category: "Breakfast",
+    per100g: { calories: 150, proteinG: 8, carbsG: 20, fatG: 4, fiberG: 4.5, sodiumMg: 120 },
+    createdAt: "2026-12-20T00:00:00.000Z",
+  });
+  assert.equal(customWithMicros.fiberG, 9);
+  assert.equal(customWithMicros.sodiumMg, 240);
+
+  // 6) Quick-Parse batch surfaces unmatched clauses without silently dropping them
+  const partialBatch = parseQuickMealBatch("200g rice, mystery unicorns", "en");
+  assert.ok(partialBatch);
+  assert.equal(partialBatch.items.length, 1);
+  assert.deepEqual(partialBatch.unmatchedClauses, ["mystery unicorns"]);
+  assert.equal(parseQuickMealBatch("totallyunknownfoo, mysterybarbaz", "en"), null);
+
+  // 7) eatBackExerciseCalories & custom food micros round-trip across backup, cloudSync & 3-way merge
+  sample.eatBackExerciseCalories = true;
+  sample.customFoods = [
+    {
+      id: "cf-rt",
+      name: "Oat Bowl",
+      servingLabel: "1 bowl",
+      defaultServingG: 200,
+      category: "Breakfast",
+      per100g: { calories: 180, proteinG: 9, carbsG: 26, fatG: 4, fiberG: 5.5, sodiumMg: 110 },
+      createdAt: "2026-12-20T00:00:00.000Z",
+    },
+  ];
+  const backupRt = parseBackupJson(serializeBackupJson(sample, "2026-12-20T12:00:00.000Z"));
+  assert.equal(backupRt.state?.eatBackExerciseCalories, true);
+  assert.equal(backupRt.state?.customFoods[0].per100g.fiberG, 5.5);
+  assert.equal(backupRt.state?.customFoods[0].per100g.sodiumMg, 110);
+
+  const cloudBundle = trackerStateToRows("user-1", sample, "en");
+  assert.equal(cloudBundle.settings?.eat_back_exercise_calories, true);
+  assert.equal(cloudBundle.customFoods[0].fiber_per_100g, 5.5);
+  assert.equal(cloudBundle.customFoods[0].sodium_mg_per_100g, 110);
+  const cloudRt = rowsToTrackerState(cloudBundle);
+  assert.equal(cloudRt.state.eatBackExerciseCalories, true);
+  assert.equal(cloudRt.state.customFoods[0].per100g.fiberG, 5.5);
+  assert.equal(cloudRt.state.customFoods[0].per100g.sodiumMg, 110);
+
+  const baseState = createEmptyTrackerState(true);
+  const localState = { ...structuredClone(baseState), eatBackExerciseCalories: true };
+  const merged = mergeTrackerStates({
+    base: baseState,
+    local: localState,
+    remote: structuredClone(baseState),
+    localLanguage: "en",
+    remoteLanguage: "en",
+    lastLocalEditAt: "2026-12-20T12:00:00.000Z",
+    lastRemoteUpdatedAt: "2026-12-20T11:59:00.000Z",
+    localDirty: true,
+  });
+  assert.equal(merged.merged.eatBackExerciseCalories, true);
+  assert.equal(merged.shouldPush, true);
 });

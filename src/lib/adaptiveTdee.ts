@@ -38,6 +38,8 @@ export function estimateAdaptiveTdee(params: {
   goalType: FitnessGoal | "";
   sex?: Sex;
   windowDays?: number;
+  targetWeightKg?: number | null;
+  currentWeightKg?: number | null;
 }): AdaptiveTdeeResult {
   const {
     entriesByDate,
@@ -47,6 +49,8 @@ export function estimateAdaptiveTdee(params: {
     goalType,
     sex = "male",
     windowDays = 21,
+    targetWeightKg = null,
+    currentWeightKg = null,
   } = params;
 
   const safeEnd = isValidISODate(referenceDate) ? referenceDate : "2026-01-21";
@@ -130,7 +134,17 @@ export function estimateAdaptiveTdee(params: {
       ? adaptiveTdee - Math.round(staticTdee)
       : null;
 
-  const goalOffset = goalType ? GOAL_PLANS[goalType] : 0;
+  let goalOffset = goalType ? GOAL_PLANS[goalType] : 0;
+  if (
+    !goalType &&
+    typeof targetWeightKg === "number" &&
+    Number.isFinite(targetWeightKg) &&
+    typeof currentWeightKg === "number" &&
+    Number.isFinite(currentWeightKg) &&
+    Math.abs(targetWeightKg - currentWeightKg) >= 0.5
+  ) {
+    goalOffset = targetWeightKg < currentWeightKg ? -300 : 250;
+  }
   const floor = SAFETY_FLOORS[sex];
   let suggestedGoalKcal = adaptiveTdee + goalOffset;
   if (goalOffset < 0 && suggestedGoalKcal < floor) {

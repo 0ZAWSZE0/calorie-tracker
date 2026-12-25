@@ -32,6 +32,7 @@ const KNOWN_STATE_KEYS = [
   "weightsByDate",
   "targetWeightKg",
   "exerciseByDate",
+  "eatBackExerciseCalories",
   "savedMeals",
   "customFoods",
   "measurementsByDate",

@@ -59,11 +59,11 @@ export function QuickFoodChips({ suggestions, onQuickAdd }: QuickFoodChipsProps)
 
 const styles = StyleSheet.create({
   container: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    gap: 8,
+    marginTop: 2,
+    paddingBottom: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    gap: 6,
   },
   heading: {
     fontSize: 12,

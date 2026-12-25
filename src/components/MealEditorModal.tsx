@@ -142,6 +142,11 @@ export function MealEditorModal({
         behavior={Platform.OS === "ios" ? "padding" : undefined}
         style={styles.backdrop}
       >
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={onClose}
+          accessible={false}
+        />
         <View style={[styles.sheet, { paddingBottom: bottomPad }]}>
           <Text style={styles.title}>{t("editMealHeading")}</Text>
 

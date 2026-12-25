@@ -36,11 +36,23 @@ const KEY_MIGRATED = "migrated_from_async_storage_v1";
 
 let dbPromise: Promise<SQLite.SQLiteDatabase> | null = null;
 
+async function ensureSqliteColumns(db: SQLite.SQLiteDatabase): Promise<void> {
+  const cols = await db.getAllAsync<{ name: string }>("pragma table_info(custom_foods)");
+  const existing = new Set(cols.map((c) => c.name));
+  if (!existing.has("fiber_per_100g")) {
+    await db.execAsync("alter table custom_foods add column fiber_per_100g real");
+  }
+  if (!existing.has("sodium_mg_per_100g")) {
+    await db.execAsync("alter table custom_foods add column sodium_mg_per_100g integer");
+  }
+}
+
 async function getDb(): Promise<SQLite.SQLiteDatabase> {
   if (!dbPromise) {
     dbPromise = (async () => {
       const db = await SQLite.openDatabaseAsync(DB_NAME);
       await db.execAsync(SQLITE_SCHEMA_SQL);
+      await ensureSqliteColumns(db);
       await migrateLegacyAsyncStorageIfNeeded(db);
       return db;
     })().catch((err) => {
@@ -55,6 +67,7 @@ async function writeStateIntoDb(db: SQLite.SQLiteDatabase, state: TrackerState):
   const settingsPayload = JSON.stringify({
     goal: state.goal,
     targetWeightKg: state.targetWeightKg,
+    eatBackExerciseCalories: state.eatBackExerciseCalories,
     waterGoalMl: state.waterGoalMl,
     fastingState: state.fastingState,
     profile: state.profile,
@@ -197,8 +210,8 @@ async function writeStateIntoDb(db: SQLite.SQLiteDatabase, state: TrackerState):
       const food = state.customFoods[i];
       await db.runAsync(
         `insert into custom_foods
-          (id, position, name, serving_label, default_serving_g, category, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, is_recipe, servings, ingredients_json, created_at)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          (id, position, name, serving_label, default_serving_g, category, calories_per_100g, protein_per_100g, carbs_per_100g, fat_per_100g, fiber_per_100g, sodium_mg_per_100g, is_recipe, servings, ingredients_json, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         food.id,
         i,
         food.name,
@@ -209,6 +222,8 @@ async function writeStateIntoDb(db: SQLite.SQLiteDatabase, state: TrackerState):
         food.per100g.proteinG,
         food.per100g.carbsG,
         food.per100g.fatG,
+        food.per100g.fiberG ?? null,
+        typeof food.per100g.sodiumMg === "number" ? Math.round(food.per100g.sodiumMg) : null,
         food.isRecipe ? 1 : 0,
         food.servings ?? null,
         food.ingredients ? JSON.stringify(food.ingredients) : null,
@@ -265,6 +280,7 @@ async function migrateLegacyAsyncStorageIfNeeded(db: SQLite.SQLiteDatabase): Pro
           weightsByDate: parsed.weightsByDate ?? {},
           targetWeightKg: parsed.targetWeightKg ?? null,
           exerciseByDate: parsed.exerciseByDate ?? {},
+          eatBackExerciseCalories: Boolean(parsed.eatBackExerciseCalories),
           savedMeals: Array.isArray(parsed.savedMeals) ? parsed.savedMeals : [],
           customFoods: Array.isArray(parsed.customFoods) ? parsed.customFoods : [],
           measurementsByDate: parsed.measurementsByDate ?? {},
@@ -399,6 +415,8 @@ async function readStateFromDb(db: SQLite.SQLiteDatabase): Promise<unknown | nul
       protein_per_100g: number;
       carbs_per_100g: number;
       fat_per_100g: number;
+      fiber_per_100g: number | null;
+      sodium_mg_per_100g: number | null;
       is_recipe: number;
       servings: number | null;
       ingredients_json: string | null;
@@ -514,6 +532,8 @@ async function readStateFromDb(db: SQLite.SQLiteDatabase): Promise<unknown | nul
         proteinG: r.protein_per_100g,
         carbsG: r.carbs_per_100g,
         fatG: r.fat_per_100g,
+        ...(r.fiber_per_100g !== null ? { fiberG: r.fiber_per_100g } : {}),
+        ...(r.sodium_mg_per_100g !== null ? { sodiumMg: r.sodium_mg_per_100g } : {}),
       },
       isRecipe: r.is_recipe === 1,
       ...(r.servings !== null ? { servings: r.servings } : {}),

@@ -23,7 +23,8 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
         state.weightsByDate,
         referenceDate,
         state.plannedGoalType,
-        state.exerciseByDate
+        state.exerciseByDate,
+        state.eatBackExerciseCalories
       ),
     [
       state.entriesByDate,
@@ -33,6 +34,7 @@ export function WeeklyInsightCard({ referenceDate }: WeeklyInsightCardProps) {
       referenceDate,
       state.plannedGoalType,
       state.exerciseByDate,
+      state.eatBackExerciseCalories,
     ]
   );
 

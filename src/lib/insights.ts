@@ -66,7 +66,8 @@ export function calculateWeeklyInsight(
   weightsByDate: Record<string, number>,
   referenceDate: string,
   goalType: FitnessGoal | "" = "",
-  exerciseByDate: Record<string, ExerciseEntry[]> = {}
+  exerciseByDate: Record<string, ExerciseEntry[]> = {},
+  eatBackExerciseCalories = true
 ): WeeklyInsight {
   const safeEnd = isValidISODate(referenceDate) ? referenceDate : "2026-01-07";
   const startDate = shiftISODate(safeEnd, -6);
@@ -83,7 +84,7 @@ export function calculateWeeklyInsight(
     if (!Array.isArray(list) || list.length === 0) continue;
 
     const consumed = sumDayCalories(list);
-    const burned = sumDayExerciseCalories(exerciseByDate[dateKey]);
+    const burned = eatBackExerciseCalories ? sumDayExerciseCalories(exerciseByDate[dateKey]) : 0;
     const goal = resolveDayGoal(dateKey, goalByDate, fallbackGoal);
     loggedMealDays += 1;
     totalCalories += consumed;

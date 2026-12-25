@@ -10,11 +10,10 @@ import {
 } from "../lib/date";
 
 export function DateBar() {
-  const { selectedDate, setSelectedDate, t } = useTracker();
+  const { todayISO, selectedDate, setSelectedDate, t } = useTracker();
   const [modalOpen, setModalOpen] = useState(false);
   const [draftDate, setDraftDate] = useState(selectedDate);
   const [dateError, setDateError] = useState("");
-  const todayISO = getTodayISO();
   const isAtToday = selectedDate >= todayISO;
 
   const openPicker = () => {
@@ -102,6 +101,11 @@ export function DateBar() {
         onRequestClose={() => setModalOpen(false)}
       >
         <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setModalOpen(false)}
+            accessible={false}
+          />
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>{t("dateLabel")}</Text>
             <TextInput

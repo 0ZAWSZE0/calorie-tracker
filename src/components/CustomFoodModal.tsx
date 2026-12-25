@@ -9,6 +9,7 @@ import type { TranslationKey } from "../lib/i18n";
 import { analyzeNutritionLabel, parseMacroInputs } from "../lib/macros";
 import {
   MEAL_CATEGORIES,
+  type CustomFoodItem,
   type MealCategory,
   type RecipeIngredient,
 } from "../types/tracker";
@@ -18,11 +19,16 @@ type BuilderMode = "single" | "recipe";
 
 interface CustomFoodModalProps {
   visible: boolean;
+  editingFood?: CustomFoodItem | null;
   onClose: () => void;
 }
 
-export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
-  const { language, getCategoryLabel, saveCustomFood, t } = useTracker();
+export function CustomFoodModal({
+  visible,
+  editingFood = null,
+  onClose,
+}: CustomFoodModalProps) {
+  const { language, getCategoryLabel, saveCustomFood, updateCustomFood, t } = useTracker();
   const [mode, setMode] = useState<BuilderMode>("single");
   const [name, setName] = useState("");
   const [servingLabel, setServingLabel] = useState("1 serving");
@@ -32,6 +38,8 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
   const [proteinInput, setProteinInput] = useState("");
   const [carbsInput, setCarbsInput] = useState("");
   const [fatInput, setFatInput] = useState("");
+  const [fiberInput, setFiberInput] = useState("");
+  const [sodiumInput, setSodiumInput] = useState("");
 
   // Recipe builder state
   const [servingsInput, setServingsInput] = useState("2");
@@ -42,6 +50,35 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
 
   useEffect(() => {
     if (!visible) return;
+    if (editingFood) {
+      const ratio = editingFood.defaultServingG / 100;
+      const isRec = Boolean(editingFood.isRecipe && editingFood.ingredients?.length);
+      setMode(isRec ? "recipe" : "single");
+      setName(editingFood.name);
+      setServingLabel(editingFood.servingLabel);
+      setServingGrams(String(editingFood.defaultServingG));
+      setCategory(editingFood.category);
+      setCaloriesInput(String(Math.max(1, Math.round(editingFood.per100g.calories * ratio))));
+      setProteinInput(String(Math.round(editingFood.per100g.proteinG * ratio * 10) / 10));
+      setCarbsInput(String(Math.round(editingFood.per100g.carbsG * ratio * 10) / 10));
+      setFatInput(String(Math.round(editingFood.per100g.fatG * ratio * 10) / 10));
+      setFiberInput(
+        typeof editingFood.per100g.fiberG === "number"
+          ? String(Math.round(editingFood.per100g.fiberG * ratio * 10) / 10)
+          : ""
+      );
+      setSodiumInput(
+        typeof editingFood.per100g.sodiumMg === "number"
+          ? String(Math.round(editingFood.per100g.sodiumMg * ratio))
+          : ""
+      );
+      setServingsInput(String(editingFood.servings ?? 1));
+      setIngredientQuery("");
+      setIngredientGrams("100");
+      setIngredients(editingFood.ingredients ? [...editingFood.ingredients] : []);
+      setErrorKey("");
+      return;
+    }
     setMode("single");
     setName("");
     setServingLabel(language === "zh-CN" ? "1 份" : "1 serving");
@@ -51,12 +88,14 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
     setProteinInput("");
     setCarbsInput("");
     setFatInput("");
+    setFiberInput("");
+    setSodiumInput("");
     setServingsInput("2");
     setIngredientQuery("");
     setIngredientGrams("100");
     setIngredients([]);
     setErrorKey("");
-  }, [visible, language]);
+  }, [visible, editingFood, language]);
 
   const ingredientSuggestions = useMemo(() => {
     const q = ingredientQuery.trim();
@@ -99,6 +138,8 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
         proteinG: scaled.proteinG,
         carbsG: scaled.carbsG,
         fatG: scaled.fatG,
+        ...(typeof scaled.fiberG === "number" ? { fiberG: scaled.fiberG } : {}),
+        ...(typeof scaled.sodiumMg === "number" ? { sodiumMg: scaled.sodiumMg } : {}),
       },
     ]);
     setIngredientQuery("");
@@ -125,13 +166,19 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
         setErrorKey("customFoodErrorCalories");
         return;
       }
-      const macroResult = parseMacroInputs(proteinInput, carbsInput, fatInput);
+      const macroResult = parseMacroInputs(
+        proteinInput,
+        carbsInput,
+        fatInput,
+        fiberInput,
+        sodiumInput
+      );
       if (macroResult.errorKey) {
         setErrorKey(macroResult.errorKey);
         return;
       }
       const factor = 100 / safeGrams;
-      saveCustomFood({
+      const payload = {
         name: trimmedName,
         servingLabel: servingLabel.trim() || (language === "zh-CN" ? "1 份" : "1 serving"),
         defaultServingG: safeGrams,
@@ -141,9 +188,20 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
           proteinG: Math.round((macroResult.macros.proteinG ?? 0) * factor * 10) / 10,
           carbsG: Math.round((macroResult.macros.carbsG ?? 0) * factor * 10) / 10,
           fatG: Math.round((macroResult.macros.fatG ?? 0) * factor * 10) / 10,
+          ...(typeof macroResult.macros.fiberG === "number"
+            ? { fiberG: Math.round(macroResult.macros.fiberG * factor * 10) / 10 }
+            : {}),
+          ...(typeof macroResult.macros.sodiumMg === "number"
+            ? { sodiumMg: Math.round(macroResult.macros.sodiumMg * factor) }
+            : {}),
         },
         isRecipe: false,
-      });
+      };
+      if (editingFood) {
+        updateCustomFood(editingFood.id, payload);
+      } else {
+        saveCustomFood(payload);
+      }
       onClose();
       return;
     }
@@ -153,7 +211,7 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
       return;
     }
     const servings = Math.max(1, Number.parseInt(servingsInput.trim(), 10) || 1);
-    saveCustomFood({
+    const recipePayload = {
       name: trimmedName,
       servingLabel: servingLabel.trim() || (language === "zh-CN" ? "1 份" : "1 serving"),
       defaultServingG: recipeSummary.servingGrams,
@@ -162,14 +220,19 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
       isRecipe: true,
       servings,
       ingredients,
-    });
+    };
+    if (editingFood) {
+      updateCustomFood(editingFood.id, recipePayload);
+    } else {
+      saveCustomFood(recipePayload);
+    }
     onClose();
   };
 
   return (
     <SheetModal
       visible={visible}
-      title={t("customFoodTitle")}
+      title={t(editingFood ? "customFoodEditTitle" : "customFoodTitle")}
       closeLabel={t("cancelButton")}
       onClose={onClose}
     >
@@ -306,6 +369,30 @@ export function CustomFoodModal({ visible, onClose }: CustomFoodModalProps) {
                 value={fatInput}
                 onChangeText={setFatInput}
                 keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.inputSmall}
+              />
+            </View>
+          </View>
+          <View style={styles.twoCol}>
+            <View style={[styles.field, styles.flex1]}>
+              <Text style={styles.labelSmall}>{t("macroFiberLabel")}</Text>
+              <TextInput
+                value={fiberInput}
+                onChangeText={setFiberInput}
+                keyboardType="decimal-pad"
+                placeholder="0"
+                placeholderTextColor={COLORS.muted}
+                style={styles.inputSmall}
+              />
+            </View>
+            <View style={[styles.field, styles.flex1]}>
+              <Text style={styles.labelSmall}>{t("macroSodiumLabel")}</Text>
+              <TextInput
+                value={sodiumInput}
+                onChangeText={setSodiumInput}
+                keyboardType="number-pad"
                 placeholder="0"
                 placeholderTextColor={COLORS.muted}
                 style={styles.inputSmall}

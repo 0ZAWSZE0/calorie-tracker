@@ -134,6 +134,8 @@ export function AddMealModal({
     setProtein(String(match.proteinG));
     setCarbs(String(match.carbsG));
     setFat(String(match.fatG));
+    setFiber(match.fiberG !== undefined ? String(match.fiberG) : "");
+    setSodium(match.sodiumMg !== undefined ? String(match.sodiumMg) : "");
     setShowMacros(true);
     setErrorKey("");
     setQuickParseInput("");
@@ -147,6 +149,8 @@ export function AddMealModal({
       proteinG: match.proteinG,
       carbsG: match.carbsG,
       fatG: match.fatG,
+      fiberG: match.fiberG,
+      sodiumMg: match.sodiumMg,
     });
     setQuickParseInput("");
     onClose();
@@ -161,6 +165,8 @@ export function AddMealModal({
       proteinG: match.proteinG,
       carbsG: match.carbsG,
       fatG: match.fatG,
+      fiberG: match.fiberG,
+      sodiumMg: match.sodiumMg,
     }));
     if (onAddMealsBatch) {
       onAddMealsBatch(payloads);
@@ -203,7 +209,7 @@ export function AddMealModal({
     onAddMeal({
       name: item.name,
       calories: item.calories,
-      category: item.category,
+      category,
       proteinG: item.proteinG,
       carbsG: item.carbsG,
       fatG: item.fatG,
@@ -304,6 +310,33 @@ export function AddMealModal({
                 </View>
               ))}
             </View>
+            {quickParseBatch.unmatchedClauses.length > 0 ? (
+              <View style={styles.unmatchedBox}>
+                <Text style={styles.unmatchedTitle}>
+                  {t("quickParseUnmatchedHint", {
+                    count: quickParseBatch.unmatchedClauses.length,
+                  })}
+                </Text>
+                <View style={styles.unmatchedChipsRow}>
+                  {quickParseBatch.unmatchedClauses.map((clause, idx) => (
+                    <Pressable
+                      key={`${clause}-${idx}`}
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setName(clause);
+                        setErrorKey("");
+                      }}
+                      style={({ pressed }) => [styles.unmatchedChip, pressed && styles.chipPressed]}
+                    >
+                      <Ionicons name="add-outline" size={12} color="#B45309" />
+                      <Text style={styles.unmatchedChipText} numberOfLines={1}>
+                        {clause}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              </View>
+            ) : null}
             <Pressable
               accessibilityRole="button"
               onPress={handleAddParsedBatch}
@@ -351,6 +384,8 @@ export function AddMealModal({
           </View>
         ) : null}
       </View>
+
+      <QuickFoodChips suggestions={suggestions} onQuickAdd={handleQuickAdd} />
 
       <View style={styles.field}>
         <Text style={styles.label}>{t("foodNameLabel")}</Text>
@@ -547,8 +582,6 @@ export function AddMealModal({
       </Pressable>
 
       {errorKey ? <Text style={styles.errorText}>{t(errorKey)}</Text> : null}
-
-      <QuickFoodChips suggestions={suggestions} onQuickAdd={handleQuickAdd} />
     </SheetModal>
   );
 }
@@ -676,6 +709,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
     color: "#FFFFFF",
+  },
+  unmatchedBox: {
+    padding: 7,
+    borderRadius: RADII.sm,
+    borderWidth: 1,
+    borderColor: "#FDE68A",
+    backgroundColor: "#FFFBEB",
+    gap: 5,
+  },
+  unmatchedTitle: {
+    fontSize: 11,
+    fontWeight: "700",
+    color: "#B45309",
+  },
+  unmatchedChipsRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 5,
+  },
+  unmatchedChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: RADII.pill,
+    borderWidth: 1,
+    borderColor: "#FCD34D",
+    backgroundColor: "#FFFFFF",
+  },
+  unmatchedChipText: {
+    fontSize: 11,
+    fontWeight: "600",
+    color: "#92400E",
+    maxWidth: 160,
   },
   parsedChipTitle: {
     flex: 1,

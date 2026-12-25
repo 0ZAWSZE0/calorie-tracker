@@ -18,7 +18,6 @@ import { SheetModal } from "../components/SheetModal";
 import { COLORS, MACRO_COLORS, RADII, WATER_COLORS } from "../constants/theme";
 import { useSync } from "../context/SyncContext";
 import { useTracker } from "../context/TrackerContext";
-import { getTodayISO } from "../lib/date";
 import type { TranslationKey } from "../lib/i18n";
 import { DEFAULT_FIBER_TARGET_G, WHO_SODIUM_LIMIT_MG } from "../lib/macros";
 import {
@@ -113,6 +112,7 @@ export default function OnboardingScreen() {
     completeOnboarding,
     skipOnboarding,
     state,
+    todayISO,
     t,
   } = useTracker();
   const {
@@ -167,8 +167,6 @@ export default function OnboardingScreen() {
       setAwaitingSignInSync(false);
     }
   }, [awaitingSignInSync, state.hasCompletedOnboarding, syncStatus, t]);
-
-  const todayISO = useMemo(() => getTodayISO(), []);
 
   const parsedAge = ageStr.trim() === "" ? Number.NaN : Number(ageStr.trim());
   const parsedHeight = heightStr.trim() === "" ? Number.NaN : Number(heightStr.trim());
