@@ -79,6 +79,23 @@ jobs:
       - name: Verify version matches release tag
         run: node scripts/version.mjs check --tag "${{ steps.meta.outputs.release_tag }}"
 
+      - name: Extract and verify release notes
+        run: |
+          node scripts/release-notes.mjs extract \
+            --tag "${{ steps.meta.outputs.release_tag }}" \
+            --repo "${{ github.repository }}" \
+            --out release-notes.md
+          test -s release-notes.md
+          cat release-notes.md
+
+      - name: Upload release notes artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Typecheck
         run: npm run typecheck
 
@@ -235,20 +252,31 @@ jobs:
       - name: Download release artifacts
         uses: actions/download-artifact@v4
         with:
-          path: dist
-          merge-multiple: true
+          path: artifacts
 
-      - name: List artifacts
-        run: ls -lh dist/
+      - name: Prepare release assets and notes
+        run: |
+          NOTES_FILE="artifacts/release-notes/release-notes.md"
+          test -s "$NOTES_FILE"
+          rm -rf dist
+          mkdir -p dist
+          find artifacts -type f \( -name '*.apk' -o -name '*.ipa' \) -exec cp {} dist/ \;
+          test -n "$(ls -A dist/)"
+          echo "=== Release Assets ==="
+          ls -lh dist/
+          echo "=== Release Notes ==="
+          cat "$NOTES_FILE"
 
       - name: Create or update GitHub Release
         run: |
+          NOTES_FILE="artifacts/release-notes/release-notes.md"
           if gh release view "${RELEASE_TAG}" >/dev/null 2>&1; then
-            echo "Release ${RELEASE_TAG} already exists; uploading/replacing assets."
+            echo "Release ${RELEASE_TAG} already exists; uploading/replacing assets and updating release notes."
             gh release upload "${RELEASE_TAG}" dist/* --clobber
+            gh release edit "${RELEASE_TAG}" --title "${RELEASE_TAG}" --notes-file "$NOTES_FILE"
           else
             gh release create "${RELEASE_TAG}" dist/* \
               --verify-tag \
               --title "${RELEASE_TAG}" \
-              --generate-notes
+              --notes-file "$NOTES_FILE"
           fi

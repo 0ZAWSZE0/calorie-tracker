@@ -10,7 +10,7 @@
 
 ## Verification Gates Before Committing
 Run inside the repository root:
-1. `npm run version:check` (must exit `0`)
+1. `npm run version:check` (must exit `0`; verifies `package.json`, `app.json`, `package-lock.json`, and non-empty `CHANGELOG.md` release notes for the current version)
 2. `npm run typecheck` (must exit `0`)
 3. `npm test` (must pass all tests)
 4. `npx expo-doctor` whenever dependencies or Expo config change
@@ -20,8 +20,9 @@ Run inside the repository root:
   - **Patch (`0.0.X`):** bug fixes, layout tweaks, or docs with no breaking changes (silent update check).
   - **Minor (`0.X.0`):** backwards-compatible features (silent update check).
   - **Major (`X.0.0`):** breaking schema/UX changes (triggers `MajorUpdateModal` pop-up in clients).
+- **Mandatory Release Notes (`CHANGELOG.md`):** Every release **must** include curated user-facing release notes in `CHANGELOG.md` (Keep a Changelog format). Record ongoing changes under `## [Unreleased]`; `npm run version:bump` promotes them into `## [X.Y.Z] - YYYY-MM-DD` (or scaffolds a TODO placeholder if empty), and `npm run version:check` / `npm run release:notes:check` reject missing, empty, or placeholder-only notes.
 - **CI (`.github/workflows/ci.yml`):** Automatically runs `version:check`, `typecheck`, and `test` on pushes and PRs to `development` and `main`.
-- **Releases (`.github/workflows/release.yml`):** To cut a release, bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit (or trigger `workflow_dispatch` with an existing `main` tag). After `verify` passes, GitHub Actions builds `calorie-tracker-vX.Y.Z-android.apk` (`ubuntu-latest`) and `calorie-tracker-vX.Y.Z-ios-unsigned.ipa` (`macos-latest`, unsigned for re-signing), then creates or updates the GitHub Release with both assets attached. Optional `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` GitHub Secrets/Variables are passed through when set.
+- **Releases (`.github/workflows/release.yml`):** To cut a release, ensure `CHANGELOG.md` has curated notes under `## [Unreleased]` (or `## [X.Y.Z]`), bump the version on `development`, promote/merge `development` into `main`, then push a `vX.Y.Z` tag pointing to that `main` commit (or trigger `workflow_dispatch` with an existing `main` tag). After `verify` passes (including extracting and verifying `release-notes.md` via `scripts/release-notes.mjs`), GitHub Actions builds `calorie-tracker-vX.Y.Z-android.apk` (`ubuntu-latest`) and `calorie-tracker-vX.Y.Z-ios-unsigned.ipa` (`macos-latest`, unsigned for re-signing), then creates or updates the GitHub Release with both binary assets and the extracted `CHANGELOG.md` release notes (never bare `--generate-notes`). Optional `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` GitHub Secrets/Variables are passed through when set.
 
 ## Code & UI Conventions
 - **Zero Test/Demo Data in Production:** Never auto-seed, bundle, or expose sample/test data in production builds (`!__DEV__`). Keep `src/lib/sampleData.ts` loaded strictly via guarded `if (__DEV__) { require(...) }` (never static top-level imports in app code) and unit tests.

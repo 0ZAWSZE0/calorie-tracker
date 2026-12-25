@@ -1,6 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import {
+  extractReleaseNotes,
+  promoteUnreleasedInChangelog,
+} from "./release-notes.mjs";
 
 const SEMVER_RE = /^(\d+)\.(\d+)\.(\d+)$/;
 const TAG_RE = /^v(\d+\.\d+\.\d+)$/;
@@ -87,13 +91,23 @@ function runCheck(args) {
     errors.push(`git tag (v${tagVersion}) != package.json (${pkg.version})`);
   }
 
+  const targetVersion = tagVersion ?? pkg.version;
+  try {
+    extractReleaseNotes({
+      version: targetVersion,
+      includeCompareLink: false,
+    });
+  } catch (err) {
+    errors.push(err instanceof Error ? err.message : String(err));
+  }
+
   if (errors.length > 0) {
     console.error("Version check failed:\n- " + errors.join("\n- "));
     process.exit(1);
   }
 
   const tagNote = tagVersion ? ` (matches tag v${tagVersion})` : "";
-  console.log(`Version check passed: v${pkg.version}${tagNote}`);
+  console.log(`Version check passed: v${pkg.version}${tagNote} with release notes`);
 }
 
 function runBump(args) {
@@ -123,7 +137,18 @@ function runBump(args) {
     writeJson(packageLockPath, lock);
   }
 
+  const promoteResult = promoteUnreleasedInChangelog({ nextVersion });
+
   console.log(`Bumped version: ${prevVersion} -> ${nextVersion} (package.json, app.json, package-lock.json)`);
+  if (promoteResult.status === "promoted") {
+    console.log(`Promoted [Unreleased] release notes to v${nextVersion} in CHANGELOG.md.`);
+  } else if (promoteResult.status === "already-exists") {
+    console.log(`CHANGELOG.md already contains a section for v${nextVersion}.`);
+  } else {
+    console.warn(
+      `[ACTION REQUIRED] [Unreleased] in CHANGELOG.md was empty; scaffolded a placeholder section for v${nextVersion}. Fill in release notes before running npm run version:check or tagging the release.`
+    );
+  }
   console.log(`Next steps on main when releasing: git tag v${nextVersion} && git push origin v${nextVersion}`);
 }
 

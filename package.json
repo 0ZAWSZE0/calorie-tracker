@@ -41,7 +41,9 @@
     "typecheck": "tsc --noEmit",
     "test": "tsc -p tsconfig.test.json && node --test .test-dist/tests/*.test.js",
     "version:check": "node scripts/version.mjs check",
-    "version:bump": "node scripts/version.mjs bump"
+    "version:bump": "node scripts/version.mjs bump",
+    "release:notes": "node scripts/release-notes.mjs extract",
+    "release:notes:check": "node scripts/release-notes.mjs check"
   },
   "private": true
 }

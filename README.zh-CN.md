@@ -82,7 +82,8 @@
 - `src/lib/` — 纯 TypeScript 领域模块（`i18n.ts`、`planner.ts`、`adaptiveTdee.ts`、`macros.ts`、`water.ts`、`exercise.ts`、`fasting.ts`、`mealTemplates.ts`、`insights.ts`、`foodDatabase.ts`、`foodLibrary.ts`、`foodMeta.ts`、`quickParse.ts`、`customFoods.ts`、`measurements.ts`、`backup.ts`、`appUpdates.ts`、`updateChecker.ts`、`supabase.ts`、`cloudSync.ts`、`weight.ts`、`calendar.ts`、`recents.ts`、`copyMeals.ts`、`sampleData.ts`、`storage.ts`、`date.ts`）
 - `supabase/migrations/` — 版本化 Postgres 表结构与 RLS 迁移脚本
 - `src/types/` — 共享 TypeScript 类型定义
-- `scripts/` — 版本号校验与递增工具（`version.mjs`）
+- `scripts/` — 版本号校验、递增与发布说明提取工具（`version.mjs`、`release-notes.mjs`）
+- `CHANGELOG.md` — 面向用户的版本更新日志（Keep a Changelog + SemVer），发布时自动写入 GitHub Release
 - `tests/` — 自动化领域单元测试（`npm test`）
 
 ## 本地运行
@@ -98,6 +99,7 @@ npm run android   # 在 Android 模拟器或真机上启动
 
 ```powershell
 npm run version:check
+npm run release:notes:check
 npm run typecheck
 npm test
 npx expo-doctor
@@ -109,6 +111,6 @@ npx expo-doctor
 - **`main`** — 稳定发布分支，仅在发布时从 `development` 合并/快进更新。
 - **`web-prototype`** — 早期原生 HTML/CSS/JS 原型归档分支（只读）。
 - **持续集成（`.github/workflows/ci.yml`）** — 向 `development` 与 `main` 推送或发起 PR 时，自动执行 `npm run version:check`、`npm run typecheck` 与 `npm test`。
-- **语义化版本与自动发布（`.github/workflows/release.yml`）** — 使用 `npm run version:bump <major|minor|patch|X.Y.Z>` 同步更新 `package.json`、`app.json` 与 `package-lock.json`。将改动合并到 `main` 后推送对应的 `vX.Y.Z` 标签（或通过 `workflow_dispatch` 手动补发），GitHub Actions 会自动校验标签与全部测试，并并行构建 **`calorie-tracker-vX.Y.Z-android.apk`**（`ubuntu-latest`，默认 debug 签名可直接侧载）与 **`calorie-tracker-vX.Y.Z-ios-unsigned.ipa`**（`macos-latest`，未签名包，需使用 AltStore / Sideloadly 等工具重签安装），随后自动上传至 GitHub Release（对接应用内更新检查器；**`MAJOR`** 主版本升级会触发 `MajorUpdateModal` 弹窗提醒）。如需在发布包中启用 Supabase 云端同步，请在 GitHub Secrets/Variables 中配置 `EXPO_PUBLIC_SUPABASE_URL` 与 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。
+- **语义化版本与自动发布（`.github/workflows/release.yml`）** — 使用 `npm run version:bump <major|minor|patch|X.Y.Z>` 同步更新 `package.json`、`app.json` 与 `package-lock.json`，并自动将 `CHANGELOG.md` 中 `## [Unreleased]` 的更新日志归档到新版本标题下。`npm run version:check` 会强制校验当前版本包含非空发布说明。将改动合并到 `main` 后推送对应的 `vX.Y.Z` 标签（或通过 `workflow_dispatch` 手动补发），GitHub Actions 会自动校验标签、发布说明与全部测试，并并行构建 **`calorie-tracker-vX.Y.Z-android.apk`**（`ubuntu-latest`，默认 debug 签名可直接侧载）与 **`calorie-tracker-vX.Y.Z-ios-unsigned.ipa`**（`macos-latest`，未签名包，需使用 AltStore / Sideloadly 等工具重签安装），随后将安装包与从 `CHANGELOG.md` 提取的发布说明一并发布至 GitHub Release（对接应用内更新检查器；**`MAJOR`** 主版本升级会触发 `MajorUpdateModal` 弹窗提醒）。如需在发布包中启用 Supabase 云端同步，请在 GitHub Secrets/Variables 中配置 `EXPO_PUBLIC_SUPABASE_URL` 与 `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`。
 
 > 面向 AI 编程代理的仓库协作规范详见 `AGENTS.md`。

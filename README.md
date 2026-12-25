@@ -82,6 +82,8 @@ A cross-platform **iOS, Android, and Web** mobile calorie, nutrition calendar, a
 - `src/lib/` — Pure TypeScript domain modules (`i18n.ts`, `planner.ts`, `adaptiveTdee.ts`, `macros.ts`, `water.ts`, `exercise.ts`, `fasting.ts`, `mealTemplates.ts`, `insights.ts`, `foodDatabase.ts`, `foodLibrary.ts`, `foodMeta.ts`, `quickParse.ts`, `customFoods.ts`, `measurements.ts`, `backup.ts`, `appUpdates.ts`, `updateChecker.ts`, `supabase.ts`, `cloudSync.ts`, `weight.ts`, `calendar.ts`, `recents.ts`, `copyMeals.ts`, `sampleData.ts`, `storage.ts`, `date.ts`)
 - `supabase/migrations/` — Version-controlled Postgres schema & RLS migrations
 - `src/types/` — Shared TypeScript interfaces
+- `scripts/` — Version sync & mandatory release notes scripts (`version.mjs`, `release-notes.mjs`)
+- `CHANGELOG.md` — Curated release notes (Keep a Changelog + SemVer) published to GitHub Releases
 - `tests/` — Automated domain unit tests (`npm test`)
 
 ## Running Locally
@@ -97,6 +99,7 @@ npm run android   # Launch on Android emulator / device
 
 ```powershell
 npm run version:check
+npm run release:notes:check
 npm run typecheck
 npm test
 npx expo-doctor
@@ -108,6 +111,6 @@ npx expo-doctor
 - **`main`** — Stable release branch, updated by merging or fast-forwarding verified commits from `development`.
 - **`web-prototype`** — Archived snapshot of the earlier vanilla HTML/CSS/JS prototype.
 - **CI (`.github/workflows/ci.yml`)** — Runs `npm run version:check`, `npm run typecheck`, and `npm test` on pushes and PRs to `development` and `main`.
-- **SemVer & Releases (`.github/workflows/release.yml`)** — Keep `package.json`, `app.json`, and `package-lock.json` in sync using `npm run version:bump <major|minor|patch|X.Y.Z>`. Pushing a `vX.Y.Z` tag on a commit merged into `main` (or triggering manually via `workflow_dispatch`) verifies tag parity & tests, builds both **`calorie-tracker-vX.Y.Z-android.apk`** (`ubuntu-latest`, debug-signed for sideloading) and **`calorie-tracker-vX.Y.Z-ios-unsigned.ipa`** (`macos-latest`, unsigned for AltStore/Sideloadly re-signing), and attaches both to the GitHub Release (used by the in-app update checker; `MAJOR` bumps trigger `MajorUpdateModal`). Optionally configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in GitHub Secrets/Variables to enable cloud sync inside release binaries.
+- **SemVer & Releases (`.github/workflows/release.yml`)** — Keep `package.json`, `app.json`, and `package-lock.json` in sync using `npm run version:bump <major|minor|patch|X.Y.Z>`, which also promotes `## [Unreleased]` notes in `CHANGELOG.md` into the new version heading. `npm run version:check` enforces non-empty curated release notes. Pushing a `vX.Y.Z` tag on a commit merged into `main` (or triggering manually via `workflow_dispatch`) verifies tag parity, release notes, & tests, builds both **`calorie-tracker-vX.Y.Z-android.apk`** (`ubuntu-latest`, debug-signed for sideloading) and **`calorie-tracker-vX.Y.Z-ios-unsigned.ipa`** (`macos-latest`, unsigned for AltStore/Sideloadly re-signing), and publishes both binaries with the extracted `CHANGELOG.md` release notes to the GitHub Release (used by the in-app update checker; `MAJOR` bumps trigger `MajorUpdateModal`). Optionally configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY` in GitHub Secrets/Variables to enable cloud sync inside release binaries.
 
 > Repository rules for AI coding agents are documented in `AGENTS.md`.
