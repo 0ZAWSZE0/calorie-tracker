@@ -92,7 +92,10 @@ export function computeUiHash(repoRoot = DEFAULT_REPO_ROOT) {
   for (const rel of relFiles) {
     hash.update(rel);
     hash.update("\0");
-    hash.update(fs.readFileSync(path.join(repoRoot, rel)));
+    const normalizedContent = fs
+      .readFileSync(path.join(repoRoot, rel), "utf8")
+      .replace(/\r\n/g, "\n");
+    hash.update(normalizedContent, "utf8");
     hash.update("\0");
   }
   return hash.digest("hex");
@@ -249,6 +252,9 @@ function findBrowserExecutable() {
           if (sub.startsWith("chromium-")) {
             candidates.push(path.join(pwDir, sub, "chrome-win", "chrome.exe"));
             candidates.push(path.join(pwDir, sub, "chrome-win64", "chrome.exe"));
+          } else if (sub.startsWith("chromium_headless_shell-")) {
+            candidates.push(path.join(pwDir, sub, "chrome-win", "headless_shell.exe"));
+            candidates.push(path.join(pwDir, sub, "chrome-win64", "headless_shell.exe"));
           }
         }
       }
@@ -273,6 +279,9 @@ function findBrowserExecutable() {
         if (sub.startsWith("chromium-")) {
           candidates.push(path.join(pwDir, sub, "chrome-linux", "chrome"));
           candidates.push(path.join(pwDir, sub, "chrome-linux64", "chrome"));
+        } else if (sub.startsWith("chromium_headless_shell-")) {
+          candidates.push(path.join(pwDir, sub, "chrome-linux", "headless_shell"));
+          candidates.push(path.join(pwDir, sub, "chrome-linux64", "headless_shell"));
         }
       }
     }
@@ -462,9 +471,9 @@ async function launchBrowser(executablePath, userDataDir) {
     "about:blank",
   ];
   if (process.platform === "linux" && typeof process.getuid === "function" && process.getuid() === 0) {
-    args.push("--no-sandbox");
+    args.push("--no-sandbox", "--disable-setuid-sandbox");
   } else if (process.env.CI) {
-    args.push("--no-sandbox");
+    args.push("--no-sandbox", "--disable-setuid-sandbox");
   }
 
   const proc = spawn(executablePath, args, {

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-26
+
 ### Added
 - Multi-item offline Quick-Parse batch logging (`Add All` plus 1-tap single `+` log across English and Simplified Chinese separators).
 - Time-smart default meal category selection (`suggestMealCategoryByHour`) when opening meal logging flows.

@@ -156,3 +156,34 @@ test("screenshots check enforces strict version parity for releases", () => {
     assert.ok(strict.errors.some((e) => e.includes("v1.3.0")));
   });
 });
+
+test("computeUiHash normalizes CRLF and LF line endings identically", () => {
+  const mod = require(screenshotsScript) as {
+    computeUiHash: (repoRoot: string) => string;
+  };
+  const makeDir = (eol: string) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "calorie-tracker-uihash-"));
+    fs.mkdirSync(path.join(dir, "src", "app"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "src", "constants"), { recursive: true });
+    fs.writeFileSync(
+      path.join(dir, "src", "app", "index.tsx"),
+      `export default function App() {${eol}  return null;${eol}}${eol}`,
+      "utf8"
+    );
+    fs.writeFileSync(
+      path.join(dir, "src", "constants", "theme.ts"),
+      `export const COLOR = "#fff";${eol}export const PAD = 8;${eol}`,
+      "utf8"
+    );
+    return dir;
+  };
+
+  const lfDir = makeDir("\n");
+  const crlfDir = makeDir("\r\n");
+  try {
+    assert.equal(mod.computeUiHash(lfDir), mod.computeUiHash(crlfDir));
+  } finally {
+    fs.rmSync(lfDir, { recursive: true, force: true });
+    fs.rmSync(crlfDir, { recursive: true, force: true });
+  }
+});
